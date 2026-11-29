@@ -44,9 +44,15 @@
         <p id="reset-room-confirm" class="reset-confirm" hidden>Zerar os pontos de todos neste lobby? <button id="confirm-room-reset" class="text-button">Sim, zerar</button> <button id="cancel-room-reset" class="text-button">Cancelar</button></p>
         <ol id="room-ranking"></ol>
       </section>
-      <section class="panel cameras-panel" aria-labelledby="cameras-title"><div class="panel-heading"><h2 id="cameras-title">As câmeras da call</h2><span class="small-tag">PRÉVIAS AO VIVO</span></div><p id="camera-message" class="settings-note">Entre no lobby para ver as câmeras dos participantes.</p><p id="camera-empty" class="empty">As câmeras aparecem aqui quando a turma entra.</p><div id="camera-grid" class="camera-grid"></div></section>
+      <section class="panel cameras-panel" aria-labelledby="cameras-title">
+        <div class="panel-heading"><h2 id="cameras-title">Câmeras e telas da call</h2><button id="share-screen" class="icon-button" disabled>Compartilhar tela</button></div>
+        <p id="camera-message" class="settings-note">Entre no lobby para ver as câmeras dos participantes.</p>
+        <div id="screen-grid" hidden></div>
+        <p id="camera-empty" class="empty">As câmeras aparecem aqui quando a turma entra.</p>
+        <div id="camera-grid" class="camera-grid"></div>
+      </section>
       <section class="how"><div><span>↳ COMO FUNCIONA</span><p>Você sorri. A câmera percebe. O placar sobe.</p></div><p>Riu? Conta 1. Continuou rindo?<br><strong>+1 a cada 4 segundos seguidos.</strong></p><p>Boa iluminação ajuda a pegar risadinhas.<br>Um participante por câmera nesta versão.</p></section>
     </main>
-    <footer><span>FEITO PARA QUEM RI DE TUDO.</span><span>Coringa / v0.8.1 <span class="footer-star">✳</span></span></footer><p id="update-status" class="update-status"></p>
+    <footer><span>FEITO PARA QUEM RI DE TUDO.</span><span>Coringa / v0.9 <span class="footer-star">✳</span></span></footer><p id="update-status" class="update-status"></p>
   </div>
 </body></html>

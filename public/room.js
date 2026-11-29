@@ -4,8 +4,16 @@ export function setupRoom({ getName, prepareName, isRunning, getCamera }) {
   const bridge = window.coringaDesktop;
   let connected = false, busy = false, total = 0, syncing = false, videoBusy = false, wasSharing = false, roomGeneration = 0;
   let round = 0, memberId, canReset = false, resetting = false;
+  let liveMedia = false, screenStream, choosingScreen = false;
+  let members = [];
+  const liveFrames = new Map();
+  const screenCards = new Map();
   const canvas = document.createElement('canvas'); canvas.width = 320; canvas.height = 240;
   const context = canvas.getContext('2d');
+  const screenVideo = document.createElement('video');
+  screenVideo.muted = true;
+  const screenCanvas = document.createElement('canvas');
+  const screenContext = screenCanvas.getContext('2d');
   const cameraCards = new Map();
   const lock = () => {
     for (const id of ['room-server', 'room-code', 'create-room', 'join-room', 'host-room', 'online-room', 'join-invite']) $(id).disabled = connected || busy;
@@ -15,6 +23,8 @@ export function setupRoom({ getName, prepareName, isRunning, getCamera }) {
     $('reset-room').hidden = !connected || !canReset;
     $('reset-room').disabled = resetting;
     if (!connected || !canReset) $('reset-room-confirm').hidden = true;
+    $('share-screen').disabled = !connected || !liveMedia || choosingScreen;
+    $('share-screen').textContent = screenStream ? 'Parar de compartilhar tela' : 'Compartilhar tela';
   };
   function renderScoreboard(snapshot) {
     const nextRound = snapshot.round ?? 0;
@@ -22,6 +32,8 @@ export function setupRoom({ getName, prepareName, isRunning, getCamera }) {
     const changed = nextRound > round;
     if (changed) total = snapshot.members.find(member => member.id === memberId)?.count ?? 0;
     round = nextRound;
+    members = snapshot.members;
+    if (liveMedia) renderLiveMedia();
     canReset = snapshot.canReset === true;
     lock();
     $('room-message').textContent = changed ? 'Placar zerado. As próximas risadas já valem para a nova rodada.' : `Lobby conectado · ${snapshot.members.length} participante(s) · placar atualizado`;
@@ -79,6 +91,9 @@ export function setupRoom({ getName, prepareName, isRunning, getCamera }) {
       const result = await bridge.roomConnect({ server: $('room-server').value.trim(), code: $('room-code').value.trim().toLowerCase(), name: getName(), create });
       connected = true; total = result.count || 0; roomGeneration++; $('room-code').value = result.code;
       round = result.round ?? 0; memberId = result.id; canReset = result.canReset;
+      liveMedia = result.liveMedia;
+      if (liveMedia) bridge.openMedia();
+      $('camera-message').textContent = liveMedia ? 'Câmeras e telas ao vivo · sem áudio' : 'Para compartilhar tela, o anfitrião precisa atualizar o Coringa.';
       $('room-invite').value = createInvite({ server: $('room-server').value, code: result.code });
       $('room-message').textContent = 'Lobby pronto. Clique em Copiar convite e mande para a turma.';
       await sync();
@@ -104,7 +119,7 @@ export function setupRoom({ getName, prepareName, isRunning, getCamera }) {
   });
   bridge?.onCommand(command => {
     if (command === 'lobby-disconnected') {
-      connected = false; busy = false; roomGeneration++; lock();
+      connected = false; busy = false; roomGeneration++; clearLiveMedia(); lock();
       $('room-message').textContent = 'A conexão online do anfitrião encerrou. Crie outro lobby e envie um novo convite.';
     }
   });
@@ -119,6 +134,7 @@ export function setupRoom({ getName, prepareName, isRunning, getCamera }) {
   });
   $('leave-room').addEventListener('click', async () => {
     connected = false; busy = true; roomGeneration++; lock();
+    clearLiveMedia();
     await bridge.roomLeave(); busy = false; lock();
     cameraCards.clear(); $('camera-grid').replaceChildren(); $('camera-empty').hidden = false;
     $('room-message').textContent = 'Você saiu da sala. Seu placar local continua salvo.';
@@ -126,6 +142,142 @@ export function setupRoom({ getName, prepareName, isRunning, getCamera }) {
   if (bridge) $('room-browser-note').hidden = true;
   else for (const id of ['room-server', 'room-code', 'create-room', 'join-room', 'host-room', 'online-room', 'join-invite', 'copy-invite']) $(id).disabled = true;
   setInterval(sync, 2500);
+  function clearLiveMedia() {
+    stopScreen();
+    liveFrames.clear();
+    members = [];
+    renderLiveMedia();
+    liveMedia = false;
+  }
+  function stopScreen() {
+    if (!screenStream) return;
+    for (const track of screenStream.getTracks()) track.stop();
+    screenStream = undefined;
+    screenVideo.srcObject = null;
+    bridge.screenState(false);
+    bridge.sendMedia('screen', null).catch(() => {});
+    liveFrames.delete(memberId + ':screen');
+    renderLiveMedia();
+    lock();
+  }
+  $('share-screen').addEventListener('click', async () => {
+    if (screenStream) { stopScreen(); return; }
+    if (!connected || !liveMedia || choosingScreen) return;
+    const generation = roomGeneration;
+    choosingScreen = true;
+    lock();
+    try {
+      const stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 12 }, audio: false });
+      if (!connected || generation !== roomGeneration) {
+        for (const track of stream.getTracks()) track.stop();
+        return;
+      }
+      screenStream = stream;
+      screenVideo.srcObject = stream;
+      stream.getVideoTracks()[0].addEventListener('ended', stopScreen, { once: true });
+      await screenVideo.play();
+      if (screenStream === stream) bridge.screenState(true);
+    } catch (error) {
+      stopScreen();
+      if (error.name !== 'NotAllowedError' && error.name !== 'AbortError') $('camera-message').textContent = 'Não foi possível abrir a tela selecionada.';
+    } finally {
+      choosingScreen = false;
+      lock();
+    }
+  });
+  bridge?.onCommand(command => { if (command === 'stop-screen') stopScreen(); });
+  function renderLiveMedia() {
+    renderCameras(members.map(member => ({ ...member, image: liveFrames.get(member.id + ':camera')?.image })));
+    const present = new Set();
+    for (const member of members) {
+      const frame = liveFrames.get(member.id + ':screen');
+      if (!frame) continue;
+      present.add(member.id);
+      let card = screenCards.get(member.id);
+      if (!card) {
+        const root = document.createElement('figure');
+        const image = document.createElement('img');
+        image.alt = 'Tela compartilhada';
+        const title = document.createElement('figcaption');
+        root.append(image, title);
+        $('screen-grid').append(root);
+        card = { root, image, title };
+        screenCards.set(member.id, card);
+      }
+      card.title.textContent = 'Tela de ' + member.name;
+      if (card.image.src !== frame.image) card.image.src = frame.image;
+    }
+    for (const [id, card] of screenCards) {
+      if (!present.has(id)) { card.root.remove(); screenCards.delete(id); }
+    }
+    $('screen-grid').hidden = present.size === 0;
+  }
+  function receiveFrame({ id, kind, image }) {
+    const key = id + ':' + kind;
+    if (image === null) liveFrames.delete(key);
+    else liveFrames.set(key, { image, at: performance.now() });
+    renderLiveMedia();
+  }
+  bridge?.onMediaFrame(data => {
+    if (!connected || !liveMedia) return;
+    try {
+      const frame = JSON.parse(data);
+      if (/^[a-f0-9]{24}$/.test(frame.id) && ['camera', 'screen'].includes(frame.kind) &&
+          (frame.image === null || typeof frame.image === 'string' && frame.image.startsWith('data:image/jpeg;base64,'))) receiveFrame(frame);
+    } catch {}
+  });
+  bridge?.onMediaClosed(() => {
+    if (!connected || !liveMedia) return;
+    liveFrames.clear();
+    renderLiveMedia();
+    $('camera-message').textContent = 'Reconectando câmeras e telas…';
+    setTimeout(() => { if (connected && liveMedia) bridge.openMedia(); }, 1500);
+  });
+  setInterval(() => {
+    let expired = false;
+    for (const [key, frame] of liveFrames) {
+      if (performance.now() - frame.at > 5000) { liveFrames.delete(key); expired = true; }
+    }
+    if (expired) renderLiveMedia();
+  }, 1000);
+  function sendFrames(kind, source, surface, drawing, interval, limit) {
+    let pending = false, lastTime, lastSent = -Infinity;
+    setInterval(async () => {
+      if (!connected || !liveMedia || pending) { lastTime = undefined; return; }
+      const video = source();
+      const key = memberId + ':' + kind;
+      const generation = roomGeneration;
+      pending = true;
+      try {
+        if (!video || video.readyState < 2) {
+          lastTime = undefined;
+          if (liveFrames.has(key)) {
+            receiveFrame({ id: memberId, kind, image: null });
+            await bridge.sendMedia(kind, null);
+          }
+          return;
+        }
+        if (video.currentTime === lastTime && performance.now() - lastSent < 1000) return;
+        lastTime = video.currentTime;
+        lastSent = performance.now();
+        if (kind === 'screen') {
+          const scale = Math.min(1, 960 / video.videoWidth, 720 / video.videoHeight);
+          const width = Math.max(16, Math.round(video.videoWidth * scale));
+          const height = Math.max(16, Math.round(video.videoHeight * scale));
+          if (surface.width !== width || surface.height !== height) { surface.width = width; surface.height = height; }
+        }
+        drawing.drawImage(video, 0, 0, surface.width, surface.height);
+        let image = surface.toDataURL('image/jpeg', kind === 'screen' ? .65 : .45);
+        if (image.length > limit) image = surface.toDataURL('image/jpeg', .25);
+        if (image.length <= limit && await bridge.sendMedia(kind, image) && generation === roomGeneration && source() === video) {
+          receiveFrame({ id: memberId, kind, image });
+          $('camera-message').textContent = 'Câmeras e telas ao vivo · sem áudio';
+        }
+      } catch {} finally { pending = false; }
+    }, interval);
+  }
+  sendFrames('camera', getCamera, canvas, context, 100, 44_000);
+  sendFrames('screen', () => screenStream && screenVideo, screenCanvas, screenContext, 200, 131_095);
   function renderCameras(members) {
     const present = new Set();
     for (const member of members) {
@@ -149,7 +301,7 @@ export function setupRoom({ getName, prepareName, isRunning, getCamera }) {
     $('camera-empty').hidden = members.length > 0;
   }
   async function updateCameras() {
-    if (!connected || videoBusy) return;
+    if (!connected || videoBusy || liveMedia) return;
     videoBusy = true;
     const generation = roomGeneration;
     try {
@@ -163,7 +315,7 @@ export function setupRoom({ getName, prepareName, isRunning, getCamera }) {
       const snapshot = await bridge.roomCameras();
       if (connected && generation === roomGeneration && snapshot) {
         renderCameras(snapshot.members);
-        $('camera-message').textContent = 'Prévias ao vivo · sem áudio · imagens não são gravadas';
+        $('camera-message').textContent = 'Prévias ao vivo · para compartilhar tela, o anfitrião precisa atualizar o Coringa.';
       }
     } catch { if (connected) { renderCameras([]); $('camera-message').textContent = 'Tentando reconectar as câmeras…'; } }
     finally { videoBusy = false; }

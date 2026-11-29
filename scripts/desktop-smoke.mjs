@@ -40,6 +40,21 @@ try {
   await page.addInitScript(() => {
     const original = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
     window.testStreams = [];
+    navigator.mediaDevices.getDisplayMedia = async options => {
+      if (options.audio !== false) throw new Error('A tela deve ser compartilhada sem áudio');
+      const canvas = document.createElement('canvas');
+      canvas.width = 640; canvas.height = 360;
+      const context = canvas.getContext('2d');
+      context.fillRect(0, 0, 640, 360);
+      const stream = canvas.captureStream(12);
+      const drawing = setInterval(() => {
+        if (stream.getVideoTracks()[0].readyState === 'ended') { clearInterval(drawing); return; }
+        context.fillStyle = context.fillStyle === '#000000' ? '#ffffff' : '#000000';
+        context.fillRect(0, 0, 640, 360);
+      }, 80);
+      window.testScreen = stream;
+      return stream;
+    };
     navigator.mediaDevices.getUserMedia = async constraints => {
       if (constraints.audio !== false) throw new Error('Captura de áudio proibida');
       const stream = await original(constraints); window.testStreams.push(stream); return stream;
@@ -52,12 +67,20 @@ try {
   await page.route('**/vision.js', route => route.fulfill({ contentType: 'text/javascript', body: visionFixture({ repeat: true, sustained: true }) }));
   await page.reload(); await page.locator('#name').fill('Gui'); await page.locator('#save-name').click();
   await page.locator('#online-room').click();
-  await page.waitForFunction(() => /^[a-f0-9]{16}$/.test(document.querySelector('#room-code').value), null, { timeout: 90000 });
+  await page.waitForFunction(() => {
+    const code = document.querySelector('#room-code').value;
+    const message = document.querySelector('#room-message').textContent;
+    if (/^[a-f0-9]{16}$/.test(code)) return true;
+    if (!document.querySelector('#online-room').disabled && !message.startsWith('Abrindo lobby')) throw new Error(message);
+    return false;
+  }, null, { timeout: 90000 });
   const invitation = await page.locator('#room-invite').inputValue();
   const invite = parseInvite(invitation);
   await page.locator('#copy-invite').click();
   assert.match(await page.locator('#copy-invite').textContent(), /copiado/);
   await peer.connect({ ...invite, name: 'Bia', create: false }); await peer.sync(7, true);
+  const mediaFrames = [];
+  peer.openMedia(data => mediaFrames.push(JSON.parse(data)), () => {});
   await page.locator('#start').click();
   await page.waitForFunction(() => document.querySelector('#signal-label').textContent === 'Movimento de fala ignorado');
   assert.equal(await page.locator('#count').textContent(), '0');
@@ -70,6 +93,16 @@ try {
   const sampleImage = await page.evaluate(() => { const canvas = document.createElement('canvas'); canvas.width = 320; canvas.height = 240; canvas.getContext('2d').drawImage(document.querySelector('#camera'), 0, 0, 320, 240); return canvas.toDataURL('image/jpeg', .4); });
   await peer.camera(sampleImage);
   await page.waitForFunction(() => [...document.querySelectorAll('#camera-grid img')].filter(img => !img.hidden && img.naturalWidth > 0).length === 2);
+  await page.locator('#share-screen').click();
+  await page.waitForFunction(() => document.querySelector('#screen-grid img')?.naturalWidth === 640);
+  await page.waitForTimeout(1200);
+  assert.ok(mediaFrames.some(frame => frame.kind === 'screen' && frame.image));
+  assert.ok(mediaFrames.filter(frame => frame.kind === 'camera' && frame.image).length >= 5);
+  await page.locator('#share-screen').click();
+  await page.waitForFunction(() => document.querySelector('#screen-grid').hidden);
+  assert.equal(await page.evaluate(() => window.testScreen.getVideoTracks()[0].readyState), 'ended');
+  await page.waitForTimeout(350);
+  assert.equal(mediaFrames.filter(frame => frame.kind === 'screen').at(-1)?.image, null);
   assert.equal((await peer.sync(7, true)).members.length, 2);
   if (process.env.SCREENSHOT) await page.screenshot({ path: process.env.SCREENSHOT, fullPage: true });
   const beforeHide = Number(await page.locator('#count').textContent());

@@ -1,10 +1,11 @@
-const { app, BrowserWindow, Tray, Menu, nativeImage, ipcMain, powerSaveBlocker, dialog, clipboard } = require('electron');
+const { app, BrowserWindow, Tray, Menu, nativeImage, ipcMain, powerSaveBlocker, dialog, clipboard, desktopCapturer } = require('electron');
 const path = require('node:path');
 const os = require('node:os');
 const fs = require('node:fs/promises');
 const { pathToFileURL } = require('node:url');
 let window, tray, service, roomClient, sharedServer, tunnel, updates, blocker, quitting = false, origin;
 let status = { running: false, count: 0 };
+let sharingScreen = false;
 const testing = process.env.CORINGA_TEST === '1';
 if (testing) app.setPath('userData', process.env.CORINGA_TEST_PROFILE || path.join(app.getPath('temp'), 'coringa-test'));
 if (!testing && !app.requestSingleInstanceLock()) app.quit();
@@ -16,10 +17,11 @@ else {
   const show = () => { if (window.isMinimized()) window.restore(); window.show(); window.focus(); };
   function refreshTray() {
     if (quitting || !tray || tray.isDestroyed()) return;
-    tray.setToolTip(status.running ? `Coringa: câmera ativa · ${status.count} risadas` : 'Coringa: câmera desligada');
+    tray.setToolTip(sharingScreen ? 'Coringa: compartilhando tela' : status.running ? `Coringa: câmera ativa · ${status.count} risadas` : 'Coringa: câmera desligada');
     tray.setContextMenu(Menu.buildFromTemplate([
       { label: status.running ? `Câmera ativa · ${status.count} risadas` : 'Câmera desligada', enabled: false },
       { label: 'Abrir Coringa', click: show },
+      { label: 'Parar de compartilhar tela', enabled: sharingScreen, click: () => window.webContents.send('coringa:command', 'stop-screen') },
       { label: 'Pausar e desligar câmera', enabled: status.running, click: () => window.webContents.send('coringa:command', 'pause') },
       { type: 'separator' }, { label: 'Sair do Coringa', click: () => app.quit() },
     ]));
@@ -43,9 +45,30 @@ else {
     window.removeMenu();
     const isOwnOrigin = value => { try { return new URL(value).origin === origin; } catch { return false; } };
     window.webContents.session.setPermissionCheckHandler((webContents, permission, requestingOrigin, details) =>
-      webContents === window.webContents && permission === 'media' && isOwnOrigin(requestingOrigin) && details.mediaType === 'video');
+      webContents === window.webContents && isOwnOrigin(requestingOrigin) &&
+      (permission === 'display-capture' || permission === 'media' && details.mediaType === 'video'));
     window.webContents.session.setPermissionRequestHandler((webContents, permission, callback, details) => {
-      callback(webContents === window.webContents && permission === 'media' && isOwnOrigin(details.requestingUrl) && details.mediaTypes?.length > 0 && details.mediaTypes.every(type => type === 'video'));
+      callback(webContents === window.webContents && isOwnOrigin(details.requestingUrl) &&
+        (permission === 'display-capture' || permission === 'media' && details.mediaTypes?.length > 0 && details.mediaTypes.every(type => type === 'video')));
+    });
+    window.webContents.session.setDisplayMediaRequestHandler(async (request, callback) => {
+      if (request.frame !== window.webContents.mainFrame || !isOwnOrigin(request.securityOrigin) ||
+          !request.userGesture || !request.videoRequested || request.audioRequested || !roomClient.connection) {
+        callback({});
+        return;
+      }
+      let selected;
+      const connection = roomClient.connection;
+      try {
+        const sources = await desktopCapturer.getSources({ types: ['screen', 'window'], thumbnailSize: { width: 0, height: 0 } });
+        const choices = sources.map(source => ({
+          label: `${source.id.startsWith('screen:') ? 'Tela' : 'Janela'} · ${source.name.replaceAll('&', '&&')}`,
+          click: () => { selected = source; },
+        }));
+        const picker = Menu.buildFromTemplate([...choices, { type: 'separator' }, { label: 'Cancelar' }]);
+        await new Promise(resolve => picker.popup({ window, callback: resolve }));
+      } catch {}
+      callback(selected && roomClient.connection === connection ? { video: selected } : {});
     });
     window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     window.webContents.on('will-navigate', (event, url) => { if (url !== origin + '/') event.preventDefault(); });
@@ -86,6 +109,22 @@ else {
     ipcMain.handle('coringa:room-cameras', event => {
       if (!trusted(event)) throw new Error('Origem não permitida.');
       return roomClient.cameras();
+    });
+    ipcMain.on('coringa:media-open', event => {
+      if (!trusted(event)) return;
+      roomClient.openMedia(
+        data => { if (!quitting && !window.isDestroyed()) window.webContents.send('coringa:media-frame', data); },
+        () => { if (!quitting && !window.isDestroyed()) window.webContents.send('coringa:media-closed'); },
+      );
+    });
+    ipcMain.handle('coringa:media-send', (event, kind, image) => {
+      if (!trusted(event) || !['camera', 'screen'].includes(kind) || image !== null && (typeof image !== 'string' || image.length > 131_095)) return false;
+      return roomClient.sendMedia(kind, image);
+    });
+    ipcMain.on('coringa:screen-state', (event, sharing) => {
+      if (!trusted(event) || typeof sharing !== 'boolean') return;
+      sharingScreen = sharing;
+      refreshTray();
     });
     ipcMain.handle('coringa:room-leave', event => { if (trusted(event)) return roomClient.leave(); });
     ipcMain.handle('coringa:room-online', async event => {
