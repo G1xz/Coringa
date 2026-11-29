@@ -1,0 +1,35 @@
+appId: com.g1xz.coringa
+productName: Coringa
+artifactName: Coringa-Setup-${version}.${ext}
+directories:
+  output: dist/installer
+files:
+  - desktop/**
+  - lib/**
+  - public/**
+  - server.mjs
+  - room-server.mjs
+  - models/face_landmarker.task
+  - package.json
+extraResources:
+  - from: vendor/cloudflared.exe
+    to: cloudflared.exe
+  - from: vendor/CLOUDFLARED-LICENSE
+    to: CLOUDFLARED-LICENSE
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+  signAndEditExecutable: false
+nsis:
+  oneClick: true
+  perMachine: false
+  allowToChangeInstallationDirectory: false
+  deleteAppDataOnUninstall: false
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+publish:
+  provider: github
+  owner: G1xz
+  repo: Coringa
+  releaseType: release

@@ -1,0 +1,39 @@
+{
+  "name": "coringa",
+  "version": "0.8.0",
+  "private": true,
+  "type": "module",
+  "description": "Contador de risadas por câmera com lobby e prévias ao vivo",
+  "scripts": {
+    "setup": "node scripts/setup.mjs",
+    "start": "node server.mjs",
+    "test": "node --test",
+    "test:smoke": "node scripts/smoke.mjs",
+    "desktop": "electron .",
+    "build:desktop": "node scripts/build-desktop.mjs",
+    "start:rooms": "node room-server.mjs",
+    "test:desktop": "node scripts/desktop-smoke.mjs",
+    "setup:tunnel": "node scripts/setup-tunnel.mjs",
+    "test:tunnel": "node scripts/tunnel-smoke.mjs",
+    "build:installer": "electron-builder --win nsis --x64 --publish never"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "devDependencies": {
+    "@electron/packager": "20.3.1",
+    "@playwright/test": "1.65.1",
+    "electron": "45.5.0",
+    "electron-builder": "26.18.0"
+  },
+  "dependencies": {
+    "@mediapipe/tasks-vision": "1.2.3",
+    "electron-updater": "6.8.11"
+  },
+  "main": "desktop/main.cjs",
+  "author": "Coringa",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/G1xz/Coringa.git"
+  }
+}

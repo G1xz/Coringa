@@ -1,0 +1,8 @@
+node_modules/
+models/*
+!models/.gitkeep
+test-results/
+playwright-report/
+dist/
+vendor/cloudflared.exe
+vendor/CLOUDFLARED-LICENSE

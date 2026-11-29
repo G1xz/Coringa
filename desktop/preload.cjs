@@ -1,0 +1,20 @@
+const { contextBridge, ipcRenderer } = require('electron');
+contextBridge.exposeInMainWorld('coringaDesktop', {
+  isDesktop: true,
+  reportState: value => ipcRenderer.send('coringa:state', value),
+  onCommand: callback => ipcRenderer.on('coringa:command', (_event, command) => callback(command)),
+  roomConnect: value => ipcRenderer.invoke('coringa:room-connect', value),
+  roomSync: (count, active, name) => ipcRenderer.invoke('coringa:room-sync', count, active, name),
+  roomCamera: image => ipcRenderer.invoke('coringa:room-camera', image),
+  roomCameras: () => ipcRenderer.invoke('coringa:room-cameras'),
+  roomLeave: () => ipcRenderer.invoke('coringa:room-leave'),
+  roomHost: () => ipcRenderer.invoke('coringa:room-host'),
+  roomOnline: () => ipcRenderer.invoke('coringa:room-online'),
+  copyInvite: value => ipcRenderer.invoke('coringa:copy-invite', value),
+  quit: () => ipcRenderer.send('coringa:quit'),
+  minimize: () => ipcRenderer.send('coringa:minimize'),
+  closeWindow: () => ipcRenderer.send('coringa:close-window'),
+  updateStatus: () => ipcRenderer.invoke('coringa:update-status'),
+  checkUpdates: () => ipcRenderer.invoke('coringa:update-check'),
+  onUpdate: callback => ipcRenderer.on('coringa:update', (_event, value) => callback(value)),
+});

@@ -1,0 +1,36 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createRoomServer } from '../lib/room-server.mjs';
+import { RoomClient } from '../lib/room-client.mjs';
+test('duas pessoas compartilham placar, sem duplicar retries ou expor tokens', async t => {
+  let time = Date.now();
+  const server = createRoomServer({ now: () => time, roomTTL: 60_000 });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => server.close());
+  const url = `http://127.0.0.1:${server.address().port}`;
+  const gui = new RoomClient(), bia = new RoomClient();
+  const { code } = await gui.connect({ server: url, name: 'Gui', create: true });
+  await bia.connect({ server: url, code, name: 'Bia', create: false });
+  await gui.sync(2, true); await bia.sync(4, true);
+  const state = await gui.sync(2, true);
+  assert.deepEqual(state.members.map(m => [m.name, m.count]), [['Bia', 4], ['Gui', 2]]);
+  assert.ok(state.members.every(m => !('token' in m)));
+  assert.equal((await fetch(`${url}/rooms/${code}`)).status, 401);
+  const attempt = await fetch(`${url}/rooms/${code}/members/${bia.connection.id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${gui.connection.token}` }, body: JSON.stringify({ count: 99, active: true }) });
+  assert.equal(attempt.status, 403);
+  await assert.rejects(gui.sync(1, true), /Contagem inválida/);
+  await bia.leave();
+  const left = (await gui.sync(3, true)).members.find(m => m.name === 'Bia');
+  assert.equal(left.online, false); assert.equal(left.count, 4);
+  time += 61_000;
+  await assert.rejects(gui.sync(4, true), /expirada/);
+});
+test('cliente valida endereço e código; servidor rejeita mensagens inválidas', async t => {
+  const client = new RoomClient();
+  await assert.rejects(client.connect({ server: 'file:///tmp', name: 'Gui', create: true }), /HTTP/);
+  await assert.rejects(client.connect({ server: 'https://example.com', name: 'Gui', code: '../admin', create: false }), /Código/);
+  const server = createRoomServer(); await new Promise(resolve => server.listen(0, '127.0.0.1', resolve)); t.after(() => server.close());
+  const url = `http://127.0.0.1:${server.address().port}`;
+  assert.equal((await fetch(url + '/rooms', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{' })).status, 400);
+  assert.equal((await fetch(url + '/rooms', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: '' }) })).status, 400);
+});
