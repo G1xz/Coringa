@@ -70,9 +70,14 @@ else {
       if (!trusted(event)) throw new Error('Origem não permitida.');
       return roomClient.connect(value);
     });
-    ipcMain.handle('coringa:room-sync', (event, count, active, name) => {
+    ipcMain.handle('coringa:room-sync', (event, count, active, name, round) => {
       if (!trusted(event) || !Number.isSafeInteger(count) || count < 0 || typeof active !== 'boolean' || name !== undefined && (typeof name !== 'string' || !name.trim() || name.length > 24)) throw new Error('Mensagem inválida.');
-      return roomClient.sync(count, active, name);
+      if (round !== undefined && (!Number.isSafeInteger(round) || round < 0)) throw new Error('Rodada inválida.');
+      return roomClient.sync(count, active, name, round);
+    });
+    ipcMain.handle('coringa:room-reset', (event, round) => {
+      if (!trusted(event) || !Number.isSafeInteger(round) || round < 0) throw new Error('Rodada inválida.');
+      return roomClient.resetScoreboard(round);
     });
     ipcMain.handle('coringa:room-camera', (event, image) => {
       if (!trusted(event) || image !== null && (typeof image !== 'string' || image.length > 44_000)) throw new Error('Prévia inválida.');

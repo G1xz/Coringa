@@ -87,6 +87,17 @@ try {
   assert.equal(await page.evaluate(() => window.testStreams.every(s => s.getTracks().every(t => t.readyState === 'ended'))), true);
   await page.waitForFunction(() => [...document.querySelectorAll('#camera-grid .camera-card')].find(card => card.textContent.includes('Gui Atualizado'))?.querySelector('img').hidden);
   await page.waitForTimeout(1200); assert.equal(await page.locator('#count').textContent(), paused);
+  await page.evaluate(() => {
+    document.querySelector('#reset-room').click();
+    document.querySelector('#confirm-room-reset').click();
+  });
+  await page.waitForFunction(() => {
+    const scores = [...document.querySelectorAll('#room-ranking li strong')];
+    return scores.length === 2 && scores.every(score => score.textContent === '0');
+  });
+  assert.equal(await page.locator('#count').textContent(), paused);
+  await peer.sync(7, true, 'Bia', 0);
+  await peer.sync(7, true, 'Bia', 1);
   await page.evaluate(() => document.querySelector('#leave-room').click());
   await page.waitForFunction(() => !document.querySelector('#join-invite').disabled);
   await page.locator('#room-invite').fill(invitation);

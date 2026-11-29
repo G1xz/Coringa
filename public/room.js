@@ -3,6 +3,7 @@ const $ = id => document.getElementById(id);
 export function setupRoom({ getName, prepareName, isRunning, getCamera }) {
   const bridge = window.coringaDesktop;
   let connected = false, busy = false, total = 0, syncing = false, videoBusy = false, wasSharing = false, roomGeneration = 0;
+  let round = 0, memberId, canReset = false, resetting = false;
   const canvas = document.createElement('canvas'); canvas.width = 320; canvas.height = 240;
   const context = canvas.getContext('2d');
   const cameraCards = new Map();
@@ -11,25 +12,60 @@ export function setupRoom({ getName, prepareName, isRunning, getCamera }) {
     $('room-invite').readOnly = connected || busy;
     $('copy-invite').disabled = !connected;
     $('leave-room').hidden = !connected;
+    $('reset-room').hidden = !connected || !canReset;
+    $('reset-room').disabled = resetting;
+    if (!connected || !canReset) $('reset-room-confirm').hidden = true;
   };
+  function renderScoreboard(snapshot) {
+    const nextRound = snapshot.round ?? 0;
+    if (nextRound < round) return;
+    const changed = nextRound > round;
+    if (changed) total = snapshot.members.find(member => member.id === memberId)?.count ?? 0;
+    round = nextRound;
+    canReset = snapshot.canReset === true;
+    lock();
+    $('room-message').textContent = changed ? 'Placar zerado. As próximas risadas já valem para a nova rodada.' : `Lobby conectado · ${snapshot.members.length} participante(s) · placar atualizado`;
+    $('room-ranking').replaceChildren();
+    snapshot.members.forEach((member, index) => {
+      const row = document.createElement('li');
+      const name = document.createElement('span'); name.className = 'participant';
+      name.textContent = `${index + 1}. ${member.name} · ${member.online ? member.active ? 'contando' : 'pausado' : 'offline'}`;
+      const count = document.createElement('strong'); count.textContent = member.count;
+      row.append(name, count); $('room-ranking').append(row);
+    });
+  }
   async function sync() {
-    if (!connected || syncing) return;
+    if (!connected || syncing || resetting) return;
     syncing = true;
+    const generation = roomGeneration;
     try {
-      const snapshot = await bridge.roomSync(total, isRunning(), getName());
-      if (!connected || !snapshot) return;
-      $('room-message').textContent = `Lobby conectado · ${snapshot.members.length} participante(s) · placar atualizado`;
-      $('room-ranking').replaceChildren();
-      snapshot.members.forEach((member, index) => {
-        const row = document.createElement('li');
-        const name = document.createElement('span'); name.className = 'participant';
-        name.textContent = `${index + 1}. ${member.name} · ${member.online ? member.active ? 'contando' : 'pausado' : 'offline'}`;
-        const count = document.createElement('strong'); count.textContent = member.count;
-        row.append(name, count); $('room-ranking').append(row);
-      });
-    } catch { if (connected) $('room-message').textContent = 'Sem conexão. A contagem continua local e será reenviada ao reconectar.'; }
+      const snapshot = await bridge.roomSync(total, isRunning(), getName(), round);
+      if (connected && generation === roomGeneration && snapshot && !resetting) renderScoreboard(snapshot);
+    } catch { if (connected && generation === roomGeneration && !resetting) $('room-message').textContent = 'Sem conexão. A contagem continua local e será reenviada ao reconectar.'; }
     finally { syncing = false; }
   }
+  $('reset-room').addEventListener('click', () => {
+    $('reset-room-confirm').hidden = false;
+    $('confirm-room-reset').focus();
+  });
+  $('cancel-room-reset').addEventListener('click', () => {
+    $('reset-room-confirm').hidden = true;
+    $('reset-room').focus();
+  });
+  $('confirm-room-reset').addEventListener('click', async () => {
+    if (!connected || !canReset || resetting) return;
+    const generation = roomGeneration;
+    $('reset-room-confirm').hidden = true;
+    resetting = true; lock();
+    try {
+      const snapshot = await bridge.roomReset(round);
+      if (connected && generation === roomGeneration && snapshot) renderScoreboard(snapshot);
+    } catch {
+      if (connected && generation === roomGeneration) $('room-message').textContent = 'Não foi possível confirmar que o placar zerou. Confira o placar antes de tentar de novo.';
+    } finally {
+      resetting = false; lock();
+    }
+  });
   async function connect(create, online = false) {
     if (!bridge || busy || connected) return;
     if (!prepareName()) return;
@@ -42,6 +78,7 @@ export function setupRoom({ getName, prepareName, isRunning, getCamera }) {
       }
       const result = await bridge.roomConnect({ server: $('room-server').value.trim(), code: $('room-code').value.trim().toLowerCase(), name: getName(), create });
       connected = true; total = result.count || 0; roomGeneration++; $('room-code').value = result.code;
+      round = result.round ?? 0; memberId = result.id; canReset = result.canReset;
       $('room-invite').value = createInvite({ server: $('room-server').value, code: result.code });
       $('room-message').textContent = 'Lobby pronto. Clique em Copiar convite e mande para a turma.';
       await sync();
@@ -67,7 +104,7 @@ export function setupRoom({ getName, prepareName, isRunning, getCamera }) {
   });
   bridge?.onCommand(command => {
     if (command === 'lobby-disconnected') {
-      connected = false; busy = false; lock();
+      connected = false; busy = false; roomGeneration++; lock();
       $('room-message').textContent = 'A conexão online do anfitrião encerrou. Crie outro lobby e envie um novo convite.';
     }
   });

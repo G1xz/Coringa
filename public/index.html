@@ -39,11 +39,14 @@
         <p class="settings-note">Você cria e copia o convite. Seus amigos abrem o app, colam e entram. O anfitrião mantém o Coringa aberto ou na bandeja enquanto a call durar.</p>
         <details id="manual-room"><summary>Conexão manual / rede local</summary><div class="room-fields"><div><label for="room-server">Servidor do placar</label><input id="room-server" type="url" value="http://localhost:3210" placeholder="https://servidor-da-turma.com"></div><div><label for="room-code">Código da sala</label><input id="room-code" maxlength="16" placeholder="Cole o código da turma"></div></div>
         <div class="room-actions"><button id="create-room" class="icon-button">Criar sala</button><button id="join-room" class="icon-button">Entrar na sala</button><button id="host-room" class="text-button">Hospedar neste computador</button></div></details>
-        <p id="room-message" class="settings-note" role="status">Crie um lobby online ou cole o convite da turma para começar.</p><ol id="room-ranking"></ol>
+        <p id="room-message" class="settings-note" role="status">Crie um lobby online ou cole o convite da turma para começar.</p>
+        <button id="reset-room" class="text-button" hidden>Zerar placar do lobby</button>
+        <p id="reset-room-confirm" class="reset-confirm" hidden>Zerar os pontos de todos neste lobby? <button id="confirm-room-reset" class="text-button">Sim, zerar</button> <button id="cancel-room-reset" class="text-button">Cancelar</button></p>
+        <ol id="room-ranking"></ol>
       </section>
       <section class="panel cameras-panel" aria-labelledby="cameras-title"><div class="panel-heading"><h2 id="cameras-title">As câmeras da call</h2><span class="small-tag">PRÉVIAS AO VIVO</span></div><p id="camera-message" class="settings-note">Entre no lobby para ver as câmeras dos participantes.</p><p id="camera-empty" class="empty">As câmeras aparecem aqui quando a turma entra.</p><div id="camera-grid" class="camera-grid"></div></section>
       <section class="how"><div><span>↳ COMO FUNCIONA</span><p>Você sorri. A câmera percebe. O placar sobe.</p></div><p>Riu? Conta 1. Continuou rindo?<br><strong>+1 a cada 4 segundos seguidos.</strong></p><p>Boa iluminação ajuda a pegar risadinhas.<br>Um participante por câmera nesta versão.</p></section>
     </main>
-    <footer><span>FEITO PARA QUEM RI DE TUDO.</span><span>Coringa / v0.8 <span class="footer-star">✳</span></span></footer><p id="update-status" class="update-status"></p>
+    <footer><span>FEITO PARA QUEM RI DE TUDO.</span><span>Coringa / v0.8.1 <span class="footer-star">✳</span></span></footer><p id="update-status" class="update-status"></p>
   </div>
 </body></html>
