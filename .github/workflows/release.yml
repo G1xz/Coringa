@@ -19,7 +19,27 @@ jobs:
       - run: npm ci
       - run: npm run setup
       - run: npm test
+      - name: Preparar tag e release antes dos uploads
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const version = require('./package.json').version;
+            const tag = `v${version}`;
+            const repo = context.repo;
+            try {
+              await github.rest.git.getRef({ ...repo, ref: `tags/${tag}` });
+            } catch (error) {
+              if (error.status !== 404) throw error;
+              await github.rest.git.createRef({ ...repo, ref: `refs/tags/${tag}`, sha: context.sha });
+            }
+            try {
+              await github.rest.repos.getReleaseByTag({ ...repo, tag });
+            } catch (error) {
+              if (error.status !== 404) throw error;
+              await github.rest.repos.createRelease({ ...repo, tag_name: tag, target_commitish: context.sha, name: `Coringa ${version}`, draft: false, prerelease: false });
+            }
       - name: Publicar instalador e manifesto de atualização
         run: npx electron-builder --win nsis --x64 --publish always
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
