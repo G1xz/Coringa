@@ -105,6 +105,13 @@ else {
       if (!trusted(event)) throw new Error('Origem não permitida.');
       return roomClient.teamAction('accounts', 'POST', value);
     });
+    ipcMain.handle('coringa:team-servers', (event, value) => {
+      if (trusted(event)) return roomClient.teamAction('servers', value === undefined ? 'GET' : 'POST', value);
+    });
+    ipcMain.handle('coringa:team-join', (event, code) => {
+      if (trusted(event)) return roomClient.joinChannel(code);
+    });
+    ipcMain.handle('coringa:team-logout', event => { if (trusted(event)) return roomClient.logout(); });
     ipcMain.on('coringa:clip-state', (event, value) => {
       if (!trusted(event) || typeof value !== 'boolean') return;
       capturingClip = value;
@@ -114,8 +121,8 @@ else {
     ipcMain.handle('coringa:clip-save', async (event, bytes, cloud) => {
       if (!trusted(event) || Object.prototype.toString.call(bytes) !== '[object ArrayBuffer]' || bytes.byteLength > 64 * 1024 * 1024 || bytes.byteLength < 4) throw new Error('Clipe inválido.');
       if (cloud) {
-        if (!roomClient.connection?.team) throw new Error('Entre na sala da equipe.');
-        const { server, token } = roomClient.connection;
+        if (!roomClient.teamAccount) throw new Error('Entre com sua conta.');
+        const { server, token } = roomClient.teamAccount;
         const response = await fetch(server + '/team/clips', { method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'video/webm' }, body: bytes, redirect: 'error', signal: AbortSignal.timeout(245_000) });
         if (!response.ok) throw new Error('O Drive não recebeu o clipe. Use Salvar no PC ou tente novamente.');
         return 'drive';
@@ -138,10 +145,10 @@ else {
       return roomClient.teamAction('clips/' + id + '/select', 'POST');
     });
     ipcMain.handle('coringa:clip-download', async (event, id) => {
-      if (!trusted(event) || !/^[\w-]{6,128}$/.test(id) || !roomClient.connection?.team) throw new Error('Clipe inválido.');
-      const connection = roomClient.connection;
+      if (!trusted(event) || !/^[\w-]{6,128}$/.test(id) || !roomClient.teamAccount) throw new Error('Clipe inválido.');
+      const connection = roomClient.teamAccount;
       const result = await dialog.showSaveDialog(window, { defaultPath: 'coringa-clipe.webm', filters: [{ name: 'Vídeo WebM', extensions: ['webm'] }] });
-      if (result.canceled || roomClient.connection !== connection) return false;
+      if (result.canceled || roomClient.teamAccount !== connection) return false;
       const response = await fetch(connection.server + '/team/clips/' + id, { headers: { Authorization: 'Bearer ' + connection.token }, redirect: 'error', signal: AbortSignal.timeout(240_000) });
       if (!response.ok) throw new Error('Não foi possível baixar este clipe.');
       const temp = result.filePath + '.coringa-part';
@@ -235,7 +242,7 @@ else {
   app.on('before-quit', () => {
     quitting = true;
     if (blocker !== undefined) powerSaveBlocker.stop(blocker);
-    roomClient?.leave(); tunnel?.stop(); service?.server.close(); sharedServer?.close();
+    roomClient?.logout(); tunnel?.stop(); service?.server.close(); sharedServer?.close();
   });
   app.on('will-quit', () => { if (tray && !tray.isDestroyed()) tray.destroy(); });
   app.on('window-all-closed', () => {});

@@ -17,3 +17,53 @@
 #share-screen{padding:9px 12px}#share-screen:disabled{opacity:.55}#screen-grid{display:grid;gap:16px;margin-top:16px}#screen-grid[hidden]{display:none}#screen-grid figure{margin:0;background:#0c110b;border:1px solid #35402b;border-radius:12px;overflow:hidden}#screen-grid img{width:100%;max-height:72vh;object-fit:contain;display:block}#screen-grid figcaption{padding:9px 12px;font-size:12px}
 
 .coringa-form{display:flex;flex-wrap:wrap;align-items:end;gap:12px;margin:14px 0}.coringa-form[hidden],#clip-preview[hidden]{display:none}.coringa-form h3{width:100%;margin:0}.coringa-form label{display:grid;gap:6px;font-size:12px}.coringa-form button{padding:8px 12px}#clip-preview{width:min(420px,100%);max-height:230px;background:#10150e;border-radius:8px}#clip-list button{margin-left:8px}
+
+.room-panel details > summary {
+  width: fit-content;
+  cursor: pointer;
+  color: #bdc9ae;
+  font-size: 12px;
+  padding: 8px 0;
+}
+.team-login-options { width: 100%; }
+.team-login-options label { max-width: 360px; }
+#team-create > summary { color: #d7fc71; font-weight: 650; }
+#team-server-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  gap: 12px;
+  list-style: none;
+  padding: 0;
+  margin: 12px 0 18px;
+}
+#team-server-list > li {
+  min-width: 0;
+  padding: 12px;
+  background: #131811;
+  border: 1px solid #35402b;
+  border-radius: 10px;
+}
+#team-server-list h3 { margin: 0 0 8px; font-size: 14px; overflow-wrap: anywhere; }
+.team-channel {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  text-align: left;
+  gap: 12px;
+  padding: 9px 10px;
+  background: #232c1b;
+  color: #e3eadb;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.team-channel span:first-child { overflow-wrap: anywhere; }
+.team-channel span:last-child { white-space: nowrap; color: #d7fc71; font-weight: 650; }
+.team-channel:hover:not(:disabled), .team-channel[aria-current="true"] { border-color: #8cad53; }
+.team-channel[aria-current="true"] { background: #303d21; cursor: default; }
+#room-current { margin-top: 16px; border-top: 1px solid #35402b; padding-top: 14px; }
+#room-channel-title { margin: 0; overflow-wrap: anywhere; }
+#room-message:empty, #team-directory-status:empty { display: none; }

@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { openTeam } from '../lib/team.mjs';
 import { createRoomServer } from '../lib/room-server.mjs';
+import { WebSocket } from 'ws';
 
 test('contas entram sem convite, preservam placar e perdem a sessão ao sair', async t => {
   const dir = await mkdtemp(join(tmpdir(), 'coringa-team-'));
@@ -29,4 +30,78 @@ test('contas entram sem convite, preservam placar e perdem a sessão ao sair', a
   assert.equal((await call('/team/clips', 'GET', null, guest.token)).status, 503);
   assert.equal((await call(`/rooms/${guest.code}/members/${guest.id}`, 'DELETE', null, guest.token)).status, 200);
   assert.equal((await call(`/rooms/${guest.code}`, 'GET', null, guest.token)).status, 401);
+});
+
+test('contas escolhem canais persistentes com placares e mídia isolados', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'coringa-directory-'));
+  const file = join(dir, 'team.json');
+  const team = openTeam(file);
+  const password = 'senha-de-teste-1';
+  await team.create({ user: 'gui', name: 'Gui', password, admin: true });
+  await team.create({ user: 'bia', name: 'Bia', password });
+  const server = createRoomServer({ team });
+  let capture;
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(async () => {
+    capture?.terminate();
+    await new Promise(resolve => server.close(resolve));
+    await rm(file);
+    await rmdir(dir);
+  });
+  const base = `http://127.0.0.1:${server.address().port}`;
+  async function call(path, method, token, body) {
+    const headers = { 'Content-Type': 'application/json' };
+    if (token) headers.Authorization = 'Bearer ' + token;
+    const response = await fetch(base + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+    return { status: response.status, data: await response.json() };
+  }
+  const authenticate = async (user, directory = true) =>
+    (await call('/team/login', 'POST', null, { user, password, directory })).data;
+  const gui = await authenticate('gui');
+  const bia = await authenticate('bia');
+  assert.equal(gui.code, undefined);
+  assert.equal((await call('/team/servers', 'GET')).status, 401);
+  assert.equal((await call('/rooms/' + team.code, 'GET', gui.token)).status, 401);
+  const created = await call('/team/servers', 'POST', bia.token, { name: 'O jogo', channel: 'Testes' });
+  assert.equal(created.status, 201, 'Qualquer conta pode criar um servidor.');
+  const { code } = created.data;
+  const list = await call('/team/servers', 'GET', gui.token);
+  assert.deepEqual(list.data.servers, [
+    { code: team.code, name: 'Equipe', channel: 'Geral' },
+    { code, name: 'O jogo', channel: 'Testes' },
+  ]);
+  const joinChannel = async (channel, account) => {
+    const result = await call('/team/channels/' + channel + '/join', 'POST', account.token, {});
+    assert.equal(result.status, 200);
+    return result.data;
+  };
+  const owner = await joinChannel(code, bia);
+  const guest = await joinChannel(code, gui);
+  assert.notEqual(owner.token, bia.token);
+  assert.equal(owner.canReset, true);
+  assert.equal(guest.canReset, false);
+  const room = '/rooms/' + code;
+  const memberPath = (channel, member) => `/rooms/${channel}/members/${member.id}`;
+  assert.equal((await call(room + '/reset', 'POST', guest.token, { round: 0 })).status, 403);
+  assert.equal((await call(memberPath(code, guest), 'PUT', guest.token, { count: 7, active: true })).status, 200);
+  assert.equal((await call('/team/clips', 'GET', gui.token)).status, 503);
+  capture = new WebSocket(base.replace('http:', 'ws:') + room + '/media', {
+    headers: { Authorization: 'Bearer ' + guest.token },
+  });
+  await new Promise((resolve, reject) => { capture.once('open', resolve); capture.once('error', reject); });
+  const disconnected = new Promise(resolve => capture.once('close', resolve));
+  const general = await joinChannel(team.code, gui);
+  await disconnected;
+  assert.equal(general.count, 0);
+  assert.equal((await call(room, 'GET', guest.token)).status, 401);
+  assert.equal((await call(room, 'GET', general.token)).status, 401);
+  const previousChannel = await call(room, 'GET', owner.token);
+  assert.equal(previousChannel.data.members.find(member => member.id === gui.id).online, false);
+  assert.equal((await joinChannel(code, gui)).count, 7);
+  assert.equal(openTeam(file).rooms.get(code).members.get(gui.id).count, 7);
+  assert.equal((await call('/team/session', 'DELETE', gui.token)).status, 200);
+  assert.equal((await call('/team/servers', 'GET', gui.token)).status, 401);
+  const legacy = await authenticate('gui', false);
+  assert.equal(legacy.code, team.code);
+  assert.equal((await call('/rooms/' + team.code, 'GET', legacy.token)).status, 200);
 });

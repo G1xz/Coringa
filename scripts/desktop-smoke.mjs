@@ -88,6 +88,7 @@ try {
   console.log('OK: captura privada com opção 60 FPS, exportação e reprodução de WebM.');
   await page.route('**/vision.js', route => route.fulfill({ contentType: 'text/javascript', body: visionFixture({ repeat: true, sustained: true }) }));
   await page.reload(); await page.locator('#name').fill('Gui'); await page.locator('#save-name').click();
+  await page.locator('#guest-rooms > summary').click();
   await page.locator('#online-room').click();
   await page.waitForFunction(() => {
     const code = document.querySelector('#room-code').value;

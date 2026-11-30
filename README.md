@@ -41,9 +41,9 @@ O setup baixa o modelo facial (~3,8 MB) e o conector de lobby para Windows (~56 
 
 ## Placar e escopo
 
-### Sala permanente e clipes privados
+### Servidores da equipe e clipes privados
 
-Em **Sala permanente da equipe**, entre com seu usuário e senha. O administrador cria as contas no próprio Coringa. A sala, o placar e os usuários sobrevivem a reinícios do servidor. O servidor da equipe rejeita entradas por convite. A turma pode usar a sala mesmo quando o administrador estiver offline.
+Em **Servidores**, entre com seu usuário e senha. O administrador cadastra contas em **Gerenciar contas**. Qualquer pessoa que entrou na equipe pode criar um servidor com seu primeiro canal ou entrar em um canal da lista. Cada canal tem seu próprio placar e transmissão, e quem criou o servidor pode zerar o placar do canal. O antigo placar da equipe fica em **Equipe / Geral**. Os servidores e seus placares são persistentes, mesmo quando seus criadores estiverem offline.
 
 Em **Clipes privados**, escolha a resolução e 30 ou 60 FPS, depois selecione a janela do jogo. **Clipar** exporta até os últimos 30 segundos disponíveis como vídeo WebM sem áudio. A resolução e o FPS são alvos, limitados pela fonte e pelo computador. A captura privada é independente do compartilhamento ao vivo. Desligar a captura apaga o trecho ainda não exportado. Sem Drive configurado, o botão abre o salvamento no PC.
 

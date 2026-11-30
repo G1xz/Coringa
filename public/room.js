@@ -5,7 +5,8 @@ export function setupRoom({ getName, prepareName, isRunning, getCamera }) {
   let connected = false, busy = false, total = 0, syncing = false, videoBusy = false, wasSharing = false, roomGeneration = 0;
   let round = 0, memberId, canReset = false, resetting = false;
   let liveMedia = false, screenStream, choosingScreen = false;
-  let team = false;
+  let team = false, directory = false, administrator = false, currentChannel = '';
+  let serverList = [], refreshing = false, directoryRevision = 0;
   let members = [];
   const liveFrames = new Map();
   const screenCards = new Map();
@@ -20,9 +21,22 @@ export function setupRoom({ getName, prepareName, isRunning, getCamera }) {
     for (const id of ['room-server', 'room-code', 'create-room', 'join-room', 'host-room', 'online-room', 'join-invite']) $(id).disabled = connected || busy;
     $('room-invite').readOnly = connected || busy;
     $('copy-invite').disabled = !connected || team;
-    $('team-login').querySelector('button').disabled = !bridge || connected || busy;
-    $('team-provision').hidden = !connected || !team || !canReset;
-    $('leave-room').hidden = !connected;
+    $('team-login').hidden = !bridge || team || connected;
+    $('team-login').querySelector('button').disabled = busy;
+    $('team-directory').hidden = !team || !directory;
+    $('team-admin').hidden = !team || !administrator;
+    $('team-logout').hidden = !team;
+    $('team-logout').disabled = busy;
+    $('guest-rooms').hidden = !bridge || team;
+    $('team-server-form').querySelector('button').disabled = busy;
+    for (const button of $('team-server-list').querySelectorAll('button')) {
+      const selected = button.dataset.channel === currentChannel;
+      button.disabled = busy;
+      button.setAttribute('aria-current', selected ? 'true' : 'false');
+      button.lastElementChild.textContent = selected ? 'No canal' : 'Entrar';
+    }
+    $('room-current').hidden = !connected;
+    $('leave-room').disabled = busy;
     $('reset-room').hidden = !connected || !canReset;
     $('reset-room').disabled = resetting;
     if (!connected || !canReset) $('reset-room-confirm').hidden = true;
@@ -39,7 +53,7 @@ export function setupRoom({ getName, prepareName, isRunning, getCamera }) {
     if (liveMedia) renderLiveMedia();
     canReset = snapshot.canReset === true;
     lock();
-    $('room-message').textContent = changed ? 'Placar zerado. As próximas risadas já valem para a nova rodada.' : `Lobby conectado · ${snapshot.members.length} participante(s) · placar atualizado`;
+    $('room-message').textContent = changed ? 'Placar zerado. As próximas risadas já valem para a nova rodada.' : '';
     $('room-ranking').replaceChildren();
     snapshot.members.forEach((member, index) => {
       const row = document.createElement('li');
@@ -92,6 +106,7 @@ export function setupRoom({ getName, prepareName, isRunning, getCamera }) {
         $('room-server').value = hosted.server;
       }
       const result = await bridge.roomConnect({ server: $('room-server').value.trim(), code: $('room-code').value.trim().toLowerCase(), name: getName(), create });
+      $('room-channel-title').textContent = 'Lobby por convite';
       connected = true; total = result.count || 0; roomGeneration++; $('room-code').value = result.code;
       round = result.round ?? 0; memberId = result.id; canReset = result.canReset;
       liveMedia = result.liveMedia;
@@ -108,20 +123,102 @@ export function setupRoom({ getName, prepareName, isRunning, getCamera }) {
     team = active;
     window.dispatchEvent(new CustomEvent('coringa-team', { detail: { active, cloud } }));
   }
+  function renderServers(servers) {
+    serverList = servers;
+    directoryRevision++;
+    const list = $('team-server-list');
+    list.replaceChildren();
+    for (const server of servers) {
+      const row = document.createElement('li');
+      const name = document.createElement('h3');
+      name.textContent = server.name;
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'team-channel';
+      button.dataset.channel = server.code;
+      const channel = document.createElement('span');
+      channel.textContent = '# ' + server.channel;
+      const action = document.createElement('span');
+      button.append(channel, action);
+      button.addEventListener('click', () => joinChannel(server));
+      row.append(name, button);
+      list.append(row);
+    }
+    lock();
+  }
+  async function refreshServers() {
+    if (!directory || refreshing) return;
+    refreshing = true;
+    const revision = directoryRevision;
+    try {
+      const { servers } = await bridge.teamServers();
+      if (!directory || directoryRevision !== revision) return;
+      if (!serverList.length) $('team-directory-status').textContent = '';
+      if (JSON.stringify(servers) !== JSON.stringify(serverList)) renderServers(servers);
+    } catch {
+      if (directory && directoryRevision === revision && !serverList.length) $('team-directory-status').textContent = 'Não foi possível carregar a lista. Tentando novamente…';
+    } finally { refreshing = false; }
+  }
+  function enterChannel(result, title) {
+    roomGeneration++;
+    if (connected) clearLiveMedia();
+    connected = true;
+    total = result.count;
+    round = result.round;
+    memberId = result.id;
+    canReset = result.canReset;
+    liveMedia = result.liveMedia;
+    $('room-channel-title').textContent = title;
+    $('room-ranking').replaceChildren();
+    $('camera-message').textContent = 'Câmeras e telas ao vivo · sem áudio';
+    if (liveMedia) bridge.openMedia();
+  }
+  async function joinChannel(server) {
+    if (busy || currentChannel === server.code) return;
+    busy = true; lock();
+    $('team-directory-status').textContent = 'Entrando no canal…';
+    try {
+      const result = await bridge.teamJoin(server.code);
+      currentChannel = server.code;
+      enterChannel(result, server.name + ' / # ' + server.channel);
+      $('team-directory-status').textContent = '';
+      await sync();
+    } catch (error) { $('team-directory-status').textContent = error.message.replace(/^Error invoking remote method [\s\S]*?Error: /, ''); }
+    finally { busy = false; lock(); }
+  }
+  $('team-server-form').addEventListener('submit', async event => {
+    event.preventDefault();
+    if (busy || !directory) return;
+    const form = event.currentTarget;
+    busy = true; lock();
+    try {
+      const server = await bridge.teamServers({ name: $('new-server-name').value, channel: $('new-channel-name').value });
+      renderServers([...serverList.filter(existing => existing.code !== server.code), server]);
+      form.reset();
+      $('team-create').open = false;
+      $('team-directory-status').textContent = 'Servidor criado. Selecione o canal para entrar.';
+    } catch (error) { $('team-directory-status').textContent = error.message.replace(/^Error invoking remote method [\s\S]*?Error: /, ''); }
+    finally { busy = false; lock(); }
+  });
   $('team-login').addEventListener('submit', async event => {
     event.preventDefault();
-    if (!bridge || connected || busy) return;
+    if (!bridge || team || connected || busy) return;
     busy = true; lock();
     try {
       const result = await bridge.teamConnect({ server: $('team-server').value, user: $('team-user').value.trim().toLowerCase(), password: $('team-password').value });
       $('name').value = result.name;
       prepareName();
-      connected = true; roomGeneration++;
-      total = result.count; round = result.round; memberId = result.id; canReset = result.canReset; liveMedia = result.liveMedia;
       $('room-invite').value = ''; $('room-code').value = '';
+      $('guest-rooms').open = false;
+      $('room-message').textContent = '';
+      directory = result.directory;
+      administrator = result.admin ?? result.canReset;
       teamState(true, result.cloudClips);
-      bridge.openMedia();
-      await sync();
+      if (directory) await refreshServers();
+      else {
+        enterChannel(result, 'Equipe / # Geral');
+        await sync();
+      }
     } catch (error) { $('room-message').textContent = error.message.replace(/^Error invoking remote method [\s\S]*?Error: /, ''); }
     finally { $('team-password').value = ''; busy = false; lock(); }
   });
@@ -168,16 +265,48 @@ export function setupRoom({ getName, prepareName, isRunning, getCamera }) {
     finally { $('host-room').disabled = connected || busy; }
   });
   $('leave-room').addEventListener('click', async () => {
-    connected = false; busy = true; roomGeneration++; lock();
-    teamState(false);
-    clearLiveMedia();
-    await bridge.roomLeave(); busy = false; lock();
-    cameraCards.clear(); $('camera-grid').replaceChildren(); $('camera-empty').hidden = false;
-    $('room-message').textContent = 'Você saiu da sala. Seu placar local continua salvo.';
+    if (busy) return;
+    busy = true;
+    clearChannel();
+    if (!directory) teamState(false);
+    lock();
+    try { await bridge.roomLeave(); }
+    finally { busy = false; lock(); }
+    $('room-message').textContent = 'Você saiu do canal.';
   });
+  $('team-logout').addEventListener('click', async () => {
+    if (busy || !team) return;
+    busy = true;
+    directory = false;
+    administrator = false;
+    clearChannel();
+    teamState(false);
+    $('team-admin').open = false;
+    $('team-create').open = false;
+    $('team-provision').reset();
+    $('team-server-form').reset();
+    $('team-provision-status').textContent = '';
+    $('team-directory-status').textContent = '';
+    renderServers([]);
+    try { await bridge.teamLogout(); }
+    finally { busy = false; lock(); }
+    $('room-message').textContent = '';
+    $('team-user').focus();
+  });
+  function clearChannel() {
+    connected = false;
+    currentChannel = '';
+    roomGeneration++;
+    clearLiveMedia();
+    cameraCards.clear();
+    $('camera-grid').replaceChildren();
+    $('camera-empty').hidden = false;
+    $('camera-message').textContent = 'Entre em um canal para ver as câmeras dos participantes.';
+  }
   if (bridge) $('room-browser-note').hidden = true;
   else for (const id of ['room-server', 'room-code', 'create-room', 'join-room', 'host-room', 'online-room', 'join-invite', 'copy-invite']) $(id).disabled = true;
   setInterval(sync, 2500);
+  setInterval(() => { if (!busy) refreshServers(); }, 8000);
   lock();
   function clearLiveMedia() {
     stopScreen();
