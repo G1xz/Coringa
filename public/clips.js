@@ -11,14 +11,17 @@ export function setupClips() {
   if (!desktop) return;
   const video = $('clip-preview');
   let stream, encoder, timer, starting = false, saving = false, cloud = false, teamActive = false;
-  let packets = [], bytes = 0, pendingClip, cursor, libraryGeneration = 0;
+  let packets = [], bytes = 0, pendingClip, cursor, libraryGeneration = 0, accountGeneration = 0;
   function ui() {
     $('clip-start').disabled = starting;
     $('clip-start').textContent = stream ? 'Parar captura privada' : 'Iniciar captura privada';
     for (const id of ['clip-size', 'clip-fps']) $(id).disabled = starting || !!stream;
-    $('clip-save').disabled = saving || !pendingClip && packets.length < 2;
-    $('clip-local').hidden = !pendingClip || !cloud;
-    $('clip-local').disabled = saving;
+    const ready = !!pendingClip || packets.length >= 2;
+    $('clip-save').disabled = !cloud || !ready || saving;
+    $('clip-local').disabled = !ready || saving;
+    $('clip-destination').textContent = cloud ? 'Google Drive conectado. Seus envios aparecem em Meus clipes.' :
+      teamActive ? 'O Drive está indisponível para esta sessão. Você pode salvar no PC.' :
+        'Para salvar no Google Drive, entre com sua conta em Servidores.';
   }
   function stop() {
     clearInterval(timer);
@@ -101,7 +104,8 @@ export function setupClips() {
     } finally { starting = false; ui(); }
   }
   async function save(destination) {
-    if (saving) return;
+    if (saving || destination === 'drive' && !cloud) return;
+    const generation = accountGeneration;
     saving = true; ui();
     try {
       if (!pendingClip) {
@@ -115,13 +119,15 @@ export function setupClips() {
         const first = snapshot[0].packet.timestamp;
         for (const { packet, metadata } of snapshot) await source.add(packet.clone({ timestamp: packet.timestamp - first }), metadata);
         await output.finalize();
+        if (generation !== accountGeneration) return;
         pendingClip = target.buffer;
       }
-      if (destination) clipStatus('Enviando clipe privado ao Google Drive…');
+      if (destination === 'drive') clipStatus('Enviando clipe privado ao Google Drive…');
       const result = await desktop.clipSave(pendingClip, destination);
+      if (generation !== accountGeneration) return;
       if (result) { pendingClip = undefined; clipStatus(result === 'drive' ? 'Clipe salvo no Google Drive.' : 'Clipe salvo no PC.'); if (cloud) refresh(); }
       else clipStatus('Salvamento cancelado. Você ainda pode salvar este clipe.');
-    } catch (error) { clipStatus(cleanError(error)); }
+    } catch (error) { if (generation === accountGeneration) clipStatus(cleanError(error)); }
     finally { saving = false; ui(); }
   }
   async function refresh(next) {
@@ -129,6 +135,7 @@ export function setupClips() {
     try {
       const result = await desktop.clipList(next);
       if (!cloud || generation !== libraryGeneration) return;
+      $('clip-library-status').textContent = '';
       const list = $('clip-list');
       if (!next) list.replaceChildren();
       for (const clip of result.files) {
@@ -152,17 +159,18 @@ export function setupClips() {
       }
       cursor = result.next;
       $('clip-next').hidden = !cursor;
-    } catch (error) { if (cloud && generation === libraryGeneration) clipStatus(cleanError(error)); }
+    } catch (error) { if (cloud && generation === libraryGeneration) $('clip-library-status').textContent = cleanError(error); }
   }
   $('clip-start').onclick = start;
-  $('clip-save').onclick = () => save(cloud);
-  $('clip-local').onclick = () => save(false);
+  $('clip-save').onclick = () => save('drive');
+  $('clip-local').onclick = () => save('local');
   $('clip-refresh').onclick = () => refresh();
   $('clip-next').onclick = () => { if (cursor) refresh(cursor); };
   desktop.onCommand(command => { if (command === 'stop-clip') { stop(); clipStatus('Captura privada encerrada.'); } });
   window.addEventListener('pagehide', stop);
   window.addEventListener('coringa-team', event => {
     if (teamActive && !event.detail.active) {
+      accountGeneration++;
       pendingClip = undefined;
       stop();
       clipStatus('Você saiu da equipe. Inicie outra captura para clipar.');
@@ -171,6 +179,7 @@ export function setupClips() {
     cloud = event.detail.cloud;
     libraryGeneration++;
     $('clip-library').hidden = !cloud;
+    $('clip-library-status').textContent = '';
     $('clip-list').replaceChildren();
     if (cloud) refresh();
     ui();

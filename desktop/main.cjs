@@ -118,12 +118,14 @@ else {
       window.setTitle(value ? 'Coringa · Captura privada ativa' : 'Coringa');
       refreshTray();
     });
-    ipcMain.handle('coringa:clip-save', async (event, bytes, cloud) => {
-      if (!trusted(event) || Object.prototype.toString.call(bytes) !== '[object ArrayBuffer]' || bytes.byteLength > 64 * 1024 * 1024 || bytes.byteLength < 4) throw new Error('Clipe inválido.');
-      if (cloud) {
+    ipcMain.handle('coringa:clip-save', async (event, bytes, destination) => {
+      if (!trusted(event) || !['drive', 'local'].includes(destination) || Object.prototype.toString.call(bytes) !== '[object ArrayBuffer]' || bytes.byteLength > 64 * 1024 * 1024 || bytes.byteLength < 4) throw new Error('Clipe inválido.');
+      if (destination === 'drive') {
         if (!roomClient.teamAccount) throw new Error('Entre com sua conta.');
         const { server, token } = roomClient.teamAccount;
-        const response = await fetch(server + '/team/clips', { method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'video/webm' }, body: bytes, redirect: 'error', signal: AbortSignal.timeout(245_000) });
+        const response = await fetch(server + '/team/clips', { method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'video/webm' }, body: bytes, redirect: 'error', signal: AbortSignal.timeout(245_000) })
+          .catch(() => { throw new Error('Sem conexão para enviar o clipe. Tente novamente ou use Salvar no PC.'); });
+        if (response.status === 401) throw new Error('Entre novamente em Servidores para salvar no Drive.');
         if (!response.ok) throw new Error('O Drive não recebeu o clipe. Use Salvar no PC ou tente novamente.');
         return 'drive';
       }

@@ -70,8 +70,10 @@ try {
   await page.locator('#clip-fps').selectOption('60');
   await page.locator('#clip-start').click();
   await page.waitForFunction(() => document.querySelector('#clip-status').textContent.includes('alvo de 60 FPS'));
-  await page.waitForFunction(() => !document.querySelector('#clip-save').disabled);
-  await page.locator('#clip-save').click();
+  await page.waitForFunction(() => !document.querySelector('#clip-local').disabled);
+  assert.equal(await page.locator('#clip-save').isDisabled(), true);
+  assert.match(await page.locator('#clip-destination').textContent(), /entre com sua conta/);
+  await page.locator('#clip-local').click();
   await page.waitForFunction(() => document.querySelector('#clip-status').textContent.includes('Clipe salvo no PC.'));
   const clip = await readFile(clipFile);
   assert.equal(clip.readUInt32BE(), 0x1a45dfa3);

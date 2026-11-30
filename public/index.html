@@ -37,6 +37,7 @@
           <label>Usuário <input id="team-user" autocomplete="username" maxlength="24" required></label>
           <label>Senha <input id="team-password" type="password" autocomplete="current-password" maxlength="128" required></label>
           <button class="icon-button" type="submit">Entrar</button>
+          <p class="settings-note team-login-options">Primeira vez? Peça ao administrador da equipe para criar sua conta.</p>
           <details class="team-login-options">
             <summary>Configuração de conexão</summary>
             <label>Endereço HTTPS <input id="team-server" type="url" value="https://coringa.163-176-48-54.sslip.io" required></label>
@@ -86,12 +87,13 @@
           <label>Resolução <select id="clip-size"><option value="720">Até 720p</option><option value="1080" selected>Até 1080p</option><option value="1440">Até 1440p</option></select></label>
           <label>Quadros por segundo <select id="clip-fps"><option value="30">30 FPS</option><option value="60">60 FPS</option></select></label>
           <button id="clip-start" class="icon-button" disabled>Iniciar captura privada</button>
-          <button id="clip-save" class="icon-button" disabled>Clipar</button>
-          <button id="clip-local" class="text-button" hidden>Salvar no PC</button>
+          <button id="clip-save" class="icon-button" disabled>Clipar no Drive</button>
+          <button id="clip-local" class="text-button" disabled>Salvar no PC</button>
         </div>
         <video id="clip-preview" muted playsinline hidden></video>
+        <p id="clip-destination" class="settings-note"></p>
         <p id="clip-status" role="status" class="settings-note">Abra no Coringa para Windows para capturar.</p>
-        <div id="clip-library" hidden><h3>Meus clipes e seleção de divulgação</h3><button id="clip-refresh" class="text-button">Atualizar lista</button><ol id="clip-list"></ol><button id="clip-next" class="text-button" hidden>Mais clipes</button></div>
+        <div id="clip-library" hidden><h3>Meus clipes e seleção de divulgação</h3><button id="clip-refresh" class="text-button">Atualizar lista</button><ol id="clip-list"></ol><button id="clip-next" class="text-button" hidden>Mais clipes</button><p id="clip-library-status" class="settings-note" role="status"></p></div>
       </section>
       <section class="panel cameras-panel" aria-labelledby="cameras-title">
         <div class="panel-heading"><h2 id="cameras-title">Câmeras e telas da call</h2><button id="share-screen" class="icon-button" disabled>Compartilhar tela</button></div>
@@ -102,6 +104,6 @@
       </section>
       <section class="how"><div><span>↳ COMO FUNCIONA</span><p>Você sorri. A câmera percebe. O placar sobe.</p></div><p>Riu? Conta 1. Continuou rindo?<br><strong>+1 a cada 4 segundos seguidos.</strong></p><p>Boa iluminação ajuda a pegar risadinhas.<br>Um participante por câmera nesta versão.</p></section>
     </main>
-    <footer><span>FEITO PARA QUEM RI DE TUDO.</span><span>Coringa / v0.11 <span class="footer-star">✳</span></span></footer><p id="update-status" class="update-status"></p>
+    <footer><span>FEITO PARA QUEM RI DE TUDO.</span><span>Coringa / v0.11.1 <span class="footer-star">✳</span></span></footer><p id="update-status" class="update-status"></p>
   </div>
 </body></html>

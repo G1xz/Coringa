@@ -10,7 +10,7 @@ contextBridge.exposeInMainWorld('coringaDesktop', {
   teamJoin: code => ipcRenderer.invoke('coringa:team-join', code),
   teamLogout: () => ipcRenderer.invoke('coringa:team-logout'),
   clipState: value => ipcRenderer.send('coringa:clip-state', value),
-  clipSave: (value, cloud) => ipcRenderer.invoke('coringa:clip-save', value, cloud),
+  clipSave: (value, destination) => ipcRenderer.invoke('coringa:clip-save', value, destination),
   clipList: cursor => ipcRenderer.invoke('coringa:clip-list', cursor),
   clipSelect: id => ipcRenderer.invoke('coringa:clip-select', id),
   clipDownload: id => ipcRenderer.invoke('coringa:clip-download', id),
