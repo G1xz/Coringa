@@ -194,18 +194,15 @@ summary { width: fit-content; color: var(--muted); cursor: pointer; font-size: 1
 .invite-label, .room-fields label { display: block; margin: 10px 0 5px; }
 
 .media-empty {
-  display: grid;
-  align-content: center;
-  justify-items: center;
-  gap: 12px;
-  min-height: 144px;
+  display: flex;
+  align-items: center;
+  gap: 13px;
   margin-top: 16px;
   padding: 12px;
   background: var(--field);
   border: 1px dashed var(--line);
   border-radius: 10px;
   color: var(--muted);
-  text-align: center;
   font-size: 13px;
 }
 .camera-symbol {

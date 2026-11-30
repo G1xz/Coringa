@@ -150,7 +150,7 @@ try {
   await page.evaluate(() => document.querySelector('#start').click());
   const paused = await page.locator('#count').textContent();
   assert.equal(await page.evaluate(() => window.testStreams.every(s => s.getTracks().every(t => t.readyState === 'ended'))), true);
-  await page.waitForFunction(() => [...document.querySelectorAll('#camera-grid .camera-card')].find(card => card.textContent.includes('Gui Atualizado'))?.querySelector('img').hidden);
+  await page.waitForFunction(() => ![...document.querySelectorAll('#camera-grid .camera-card')].some(card => card.textContent.includes('Gui Atualizado')));
   await page.waitForTimeout(1200); assert.equal(await page.locator('#count').textContent(), paused);
   await page.evaluate(() => {
     document.querySelector('#reset-room').click();

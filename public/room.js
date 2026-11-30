@@ -362,7 +362,7 @@ export function setupRoom({ getName, prepareName, isRunning, getCamera }) {
   bridge?.onCommand(command => { if (command === 'stop-screen') stopScreen(); });
   function renderLiveMedia() {
     const visible = members.map(member => ({ ...member, image: liveFrames.get(member.id + ':camera')?.image }))
-      .filter(member => member.online || member.image);
+      .filter(member => member.image);
     renderCameras(visible);
     const present = new Set();
     for (const member of members) {
@@ -387,6 +387,7 @@ export function setupRoom({ getName, prepareName, isRunning, getCamera }) {
       if (!present.has(id)) { card.root.remove(); screenCards.delete(id); }
     }
     $('screen-grid').hidden = present.size === 0;
+    $('camera-empty').hidden = visible.length > 0 || present.size > 0;
   }
   function receiveFrame({ id, kind, image }) {
     const key = id + ':' + kind;
