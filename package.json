@@ -1,6 +1,6 @@
 {
   "name": "coringa",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "private": true,
   "type": "module",
   "description": "Contador de risadas por câmera com lobby e prévias ao vivo",
@@ -29,6 +29,7 @@
   "dependencies": {
     "@mediapipe/tasks-vision": "1.2.3",
     "electron-updater": "6.8.11",
+    "mediabunny": "1.66.5",
     "ws": "8.23.1"
   },
   "main": "desktop/main.cjs",

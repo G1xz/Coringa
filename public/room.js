@@ -5,6 +5,7 @@ export function setupRoom({ getName, prepareName, isRunning, getCamera }) {
   let connected = false, busy = false, total = 0, syncing = false, videoBusy = false, wasSharing = false, roomGeneration = 0;
   let round = 0, memberId, canReset = false, resetting = false;
   let liveMedia = false, screenStream, choosingScreen = false;
+  let team = false;
   let members = [];
   const liveFrames = new Map();
   const screenCards = new Map();
@@ -18,7 +19,9 @@ export function setupRoom({ getName, prepareName, isRunning, getCamera }) {
   const lock = () => {
     for (const id of ['room-server', 'room-code', 'create-room', 'join-room', 'host-room', 'online-room', 'join-invite']) $(id).disabled = connected || busy;
     $('room-invite').readOnly = connected || busy;
-    $('copy-invite').disabled = !connected;
+    $('copy-invite').disabled = !connected || team;
+    $('team-login').querySelector('button').disabled = !bridge || connected || busy;
+    $('team-provision').hidden = !connected || !team || !canReset;
     $('leave-room').hidden = !connected;
     $('reset-room').hidden = !connected || !canReset;
     $('reset-room').disabled = resetting;
@@ -101,6 +104,38 @@ export function setupRoom({ getName, prepareName, isRunning, getCamera }) {
     } catch (error) { $('room-message').textContent = error.message.replace(/^Error invoking remote method [\s\S]*?Error: /, ''); }
     finally { busy = false; lock(); }
   }
+  function teamState(active, cloud = false) {
+    team = active;
+    window.dispatchEvent(new CustomEvent('coringa-team', { detail: { active, cloud } }));
+  }
+  $('team-login').addEventListener('submit', async event => {
+    event.preventDefault();
+    if (!bridge || connected || busy) return;
+    busy = true; lock();
+    try {
+      const result = await bridge.teamConnect({ server: $('team-server').value, user: $('team-user').value.trim().toLowerCase(), password: $('team-password').value });
+      $('name').value = result.name;
+      prepareName();
+      connected = true; roomGeneration++;
+      total = result.count; round = result.round; memberId = result.id; canReset = result.canReset; liveMedia = result.liveMedia;
+      $('room-invite').value = ''; $('room-code').value = '';
+      teamState(true, result.cloudClips);
+      bridge.openMedia();
+      await sync();
+    } catch (error) { $('room-message').textContent = error.message.replace(/^Error invoking remote method [\s\S]*?Error: /, ''); }
+    finally { $('team-password').value = ''; busy = false; lock(); }
+  });
+  $('team-provision').addEventListener('submit', async event => {
+    event.preventDefault();
+    const button = event.currentTarget.querySelector('button');
+    button.disabled = true;
+    try {
+      await bridge.teamAccount({ user: $('new-team-user').value.trim().toLowerCase(), name: $('new-team-name').value, password: $('new-team-password').value });
+      $('team-provision').reset();
+      $('team-provision-status').textContent = 'Conta criada. Passe o usuário e a senha para essa pessoa em particular.';
+    } catch (error) { $('team-provision-status').textContent = error.message.replace(/^Error invoking remote method [\s\S]*?Error: /, ''); }
+    finally { button.disabled = false; }
+  });
   $('create-room').addEventListener('click', () => connect(true));
   $('join-room').addEventListener('click', () => connect(false));
   $('online-room').addEventListener('click', () => connect(true, true));
@@ -134,6 +169,7 @@ export function setupRoom({ getName, prepareName, isRunning, getCamera }) {
   });
   $('leave-room').addEventListener('click', async () => {
     connected = false; busy = true; roomGeneration++; lock();
+    teamState(false);
     clearLiveMedia();
     await bridge.roomLeave(); busy = false; lock();
     cameraCards.clear(); $('camera-grid').replaceChildren(); $('camera-empty').hidden = false;
@@ -142,6 +178,7 @@ export function setupRoom({ getName, prepareName, isRunning, getCamera }) {
   if (bridge) $('room-browser-note').hidden = true;
   else for (const id of ['room-server', 'room-code', 'create-room', 'join-room', 'host-room', 'online-room', 'join-invite', 'copy-invite']) $(id).disabled = true;
   setInterval(sync, 2500);
+  lock();
   function clearLiveMedia() {
     stopScreen();
     liveFrames.clear();

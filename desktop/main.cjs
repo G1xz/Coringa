@@ -2,10 +2,14 @@ const { app, BrowserWindow, Tray, Menu, nativeImage, ipcMain, powerSaveBlocker, 
 const path = require('node:path');
 const os = require('node:os');
 const fs = require('node:fs/promises');
+const { createWriteStream } = require('node:fs');
+const { pipeline } = require('node:stream/promises');
+const { Readable } = require('node:stream');
 const { pathToFileURL } = require('node:url');
 let window, tray, service, roomClient, sharedServer, tunnel, updates, blocker, quitting = false, origin;
 let status = { running: false, count: 0 };
 let sharingScreen = false;
+let capturingClip = false;
 const testing = process.env.CORINGA_TEST === '1';
 if (testing) app.setPath('userData', process.env.CORINGA_TEST_PROFILE || path.join(app.getPath('temp'), 'coringa-test'));
 if (!testing && !app.requestSingleInstanceLock()) app.quit();
@@ -22,6 +26,7 @@ else {
       { label: status.running ? `Câmera ativa · ${status.count} risadas` : 'Câmera desligada', enabled: false },
       { label: 'Abrir Coringa', click: show },
       { label: 'Parar de compartilhar tela', enabled: sharingScreen, click: () => window.webContents.send('coringa:command', 'stop-screen') },
+      { label: 'Parar captura privada', enabled: capturingClip, click: () => window.webContents.send('coringa:command', 'stop-clip') },
       { label: 'Pausar e desligar câmera', enabled: status.running, click: () => window.webContents.send('coringa:command', 'pause') },
       { type: 'separator' }, { label: 'Sair do Coringa', click: () => app.quit() },
     ]));
@@ -53,12 +58,11 @@ else {
     });
     window.webContents.session.setDisplayMediaRequestHandler(async (request, callback) => {
       if (request.frame !== window.webContents.mainFrame || !isOwnOrigin(request.securityOrigin) ||
-          !request.userGesture || !request.videoRequested || request.audioRequested || !roomClient.connection) {
+          !request.userGesture || !request.videoRequested || request.audioRequested) {
         callback({});
         return;
       }
       let selected;
-      const connection = roomClient.connection;
       try {
         const sources = await desktopCapturer.getSources({ types: ['screen', 'window'], thumbnailSize: { width: 0, height: 0 } });
         const choices = sources.map(source => ({
@@ -68,7 +72,7 @@ else {
         const picker = Menu.buildFromTemplate([...choices, { type: 'separator' }, { label: 'Cancelar' }]);
         await new Promise(resolve => picker.popup({ window, callback: resolve }));
       } catch {}
-      callback(selected && roomClient.connection === connection ? { video: selected } : {});
+      callback(selected ? { video: selected } : {});
     });
     window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     window.webContents.on('will-navigate', (event, url) => { if (url !== origin + '/') event.preventDefault(); });
@@ -92,6 +96,63 @@ else {
     ipcMain.handle('coringa:room-connect', (event, value) => {
       if (!trusted(event)) throw new Error('Origem não permitida.');
       return roomClient.connect(value);
+    });
+    ipcMain.handle('coringa:team-connect', (event, value) => {
+      if (!trusted(event)) throw new Error('Origem não permitida.');
+      return roomClient.connectTeam(value);
+    });
+    ipcMain.handle('coringa:team-account', (event, value) => {
+      if (!trusted(event)) throw new Error('Origem não permitida.');
+      return roomClient.teamAction('accounts', 'POST', value);
+    });
+    ipcMain.on('coringa:clip-state', (event, value) => {
+      if (!trusted(event) || typeof value !== 'boolean') return;
+      capturingClip = value;
+      window.setTitle(value ? 'Coringa · Captura privada ativa' : 'Coringa');
+      refreshTray();
+    });
+    ipcMain.handle('coringa:clip-save', async (event, bytes, cloud) => {
+      if (!trusted(event) || Object.prototype.toString.call(bytes) !== '[object ArrayBuffer]' || bytes.byteLength > 64 * 1024 * 1024 || bytes.byteLength < 4) throw new Error('Clipe inválido.');
+      if (cloud) {
+        if (!roomClient.connection?.team) throw new Error('Entre na sala da equipe.');
+        const { server, token } = roomClient.connection;
+        const response = await fetch(server + '/team/clips', { method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'video/webm' }, body: bytes, redirect: 'error', signal: AbortSignal.timeout(245_000) });
+        if (!response.ok) throw new Error('O Drive não recebeu o clipe. Use Salvar no PC ou tente novamente.');
+        return 'drive';
+      }
+      if (testing && process.env.CORINGA_TEST_CLIP_FILE) {
+        await fs.writeFile(process.env.CORINGA_TEST_CLIP_FILE, Buffer.from(bytes));
+        return 'local';
+      }
+      const result = await dialog.showSaveDialog(window, { defaultPath: 'coringa-' + new Date().toISOString().replaceAll(':', '-') + '.webm', filters: [{ name: 'Vídeo WebM', extensions: ['webm'] }] });
+      if (result.canceled) return null;
+      await fs.writeFile(result.filePath, Buffer.from(bytes));
+      return 'local';
+    });
+    ipcMain.handle('coringa:clip-list', (event, cursor) => {
+      if (!trusted(event) || cursor !== undefined && (typeof cursor !== 'string' || cursor.length > 1024)) throw new Error('Origem ou página inválida.');
+      return roomClient.teamAction('clips' + (cursor ? '?page=' + encodeURIComponent(cursor) : ''), 'GET');
+    });
+    ipcMain.handle('coringa:clip-select', (event, id) => {
+      if (!trusted(event) || !/^[\w-]{6,128}$/.test(id)) throw new Error('Clipe inválido.');
+      return roomClient.teamAction('clips/' + id + '/select', 'POST');
+    });
+    ipcMain.handle('coringa:clip-download', async (event, id) => {
+      if (!trusted(event) || !/^[\w-]{6,128}$/.test(id) || !roomClient.connection?.team) throw new Error('Clipe inválido.');
+      const connection = roomClient.connection;
+      const result = await dialog.showSaveDialog(window, { defaultPath: 'coringa-clipe.webm', filters: [{ name: 'Vídeo WebM', extensions: ['webm'] }] });
+      if (result.canceled || roomClient.connection !== connection) return false;
+      const response = await fetch(connection.server + '/team/clips/' + id, { headers: { Authorization: 'Bearer ' + connection.token }, redirect: 'error', signal: AbortSignal.timeout(240_000) });
+      if (!response.ok) throw new Error('Não foi possível baixar este clipe.');
+      const temp = result.filePath + '.coringa-part';
+      try {
+        await pipeline(Readable.fromWeb(response.body), createWriteStream(temp, { flags: 'wx' }));
+        await fs.rename(temp, result.filePath);
+      } catch (error) {
+        if (error.code !== 'EEXIST') await fs.rm(temp, { force: true });
+        throw error;
+      }
+      return true;
     });
     ipcMain.handle('coringa:room-sync', (event, count, active, name, round) => {
       if (!trusted(event) || !Number.isSafeInteger(count) || count < 0 || typeof active !== 'boolean' || name !== undefined && (typeof name !== 'string' || !name.trim() || name.length > 24)) throw new Error('Mensagem inválida.');

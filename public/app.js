@@ -1,5 +1,6 @@
 import { createVision } from '/vision.js';
 import { setupRoom } from '/room.js';
+import { setupClips } from '/clips.js';
 import { FacialExpression, EpisodeCounter } from '/detector.mjs';
 
 const $ = id => document.getElementById(id);
@@ -227,3 +228,4 @@ setInterval(() => {
 window.addEventListener('pagehide', () => stop());
 navigator.mediaDevices?.addEventListener('devicechange', devices);
 sensitivity(); renderRanking(); devices();
+setupClips();

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm, readFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { chromium } from '@playwright/test';
@@ -14,7 +14,8 @@ const server = createRoomServer(); await new Promise(resolve => server.listen(0,
 const peer = new RoomClient();
 let application, child, page;
 try {
-  const env = { ...process.env, CORINGA_TEST: '1', CORINGA_TEST_PROFILE: profile }; delete env.ELECTRON_RUN_AS_NODE;
+  const clipFile = path.join(profile, 'capture-test.webm');
+  const env = { ...process.env, CORINGA_TEST: '1', CORINGA_TEST_PROFILE: profile, CORINGA_TEST_CLIP_FILE: clipFile }; delete env.ELECTRON_RUN_AS_NODE;
   if (process.env.CORINGA_TEST_REAL_TUNNEL === '1') delete env.CORINGA_TEST_LOBBY_URL;
   else env.CORINGA_TEST_LOBBY_URL = `http://127.0.0.1:${server.address().port}`;
   const executable = process.env.CORINGA_EXECUTABLE || createRequire(import.meta.url)('electron');
@@ -36,6 +37,7 @@ try {
   assert.ok(page, 'A janela não foi criada.');
   page.setDefaultTimeout(10000);
   await page.waitForFunction(() => window.coringaDesktop?.isDesktop);
+  await page.waitForLoadState('load');
   const errors = []; page.on('pageerror', error => errors.push(error.message));
   await page.addInitScript(() => {
     const original = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
@@ -46,12 +48,13 @@ try {
       canvas.width = 640; canvas.height = 360;
       const context = canvas.getContext('2d');
       context.fillRect(0, 0, 640, 360);
-      const stream = canvas.captureStream(12);
+      const fps = options.video?.frameRate?.ideal || 12;
+      const stream = canvas.captureStream(fps);
       const drawing = setInterval(() => {
         if (stream.getVideoTracks()[0].readyState === 'ended') { clearInterval(drawing); return; }
         context.fillStyle = context.fillStyle === '#000000' ? '#ffffff' : '#000000';
         context.fillRect(0, 0, 640, 360);
-      }, 80);
+      }, Math.round(1000 / fps));
       window.testScreen = stream;
       return stream;
     };
@@ -64,6 +67,25 @@ try {
   await page.waitForFunction(() => document.querySelector('#status').textContent === 'Sem rosto', { timeout: 30000 });
   await page.locator('#start').click();
   console.log('OK: modelo real e câmera sintética no Electron.');
+  await page.locator('#clip-fps').selectOption('60');
+  await page.locator('#clip-start').click();
+  await page.waitForFunction(() => document.querySelector('#clip-status').textContent.includes('alvo de 60 FPS'));
+  await page.waitForFunction(() => !document.querySelector('#clip-save').disabled);
+  await page.locator('#clip-save').click();
+  await page.waitForFunction(() => document.querySelector('#clip-status').textContent.includes('Clipe salvo no PC.'));
+  const clip = await readFile(clipFile);
+  assert.equal(clip.readUInt32BE(), 0x1a45dfa3);
+  await page.evaluate(async data => {
+    const blob = new Blob([Uint8Array.from(atob(data), character => character.charCodeAt(0))], { type: 'video/webm' });
+    const video = document.createElement('video');
+    video.src = URL.createObjectURL(blob);
+    await new Promise((resolve, reject) => { video.onloadeddata = resolve; video.onerror = reject; });
+    URL.revokeObjectURL(video.src);
+    if (video.videoWidth !== 640) throw new Error('Dimensão inesperada.');
+  }, clip.toString('base64'));
+  await page.locator('#clip-start').click();
+  assert.equal(await page.evaluate(() => window.testScreen.getVideoTracks()[0].readyState), 'ended');
+  console.log('OK: captura privada com opção 60 FPS, exportação e reprodução de WebM.');
   await page.route('**/vision.js', route => route.fulfill({ contentType: 'text/javascript', body: visionFixture({ repeat: true, sustained: true }) }));
   await page.reload(); await page.locator('#name').fill('Gui'); await page.locator('#save-name').click();
   await page.locator('#online-room').click();

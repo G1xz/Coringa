@@ -1,0 +1,32 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtemp, rm, rmdir } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { openTeam } from '../lib/team.mjs';
+import { createRoomServer } from '../lib/room-server.mjs';
+
+test('contas entram sem convite, preservam placar e perdem a sessão ao sair', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'coringa-team-'));
+  const file = join(dir, 'team.json');
+  const team = openTeam(file);
+  await team.create({ user: 'gui', name: 'Gui', password: 'senha-de-teste-1', admin: true });
+  const server = createRoomServer({ team });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(async () => { await new Promise(resolve => server.close(resolve)); await rm(file); await rmdir(dir); });
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const call = (path, method = 'GET', data, token) => fetch(base + path, { method, headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) }, body: data && JSON.stringify(data) });
+  assert.equal((await call('/rooms', 'POST', { name: 'Outro' })).status, 403);
+  assert.equal((await call('/team/login', 'POST', { user: 'gui', password: 'errada' })).status, 401);
+  const admin = await (await call('/team/login', 'POST', { user: 'gui', password: 'senha-de-teste-1' })).json();
+  const newUser = { user: 'bia', name: 'Bia', password: 'senha-de-teste-2' };
+  assert.equal((await call('/team/accounts', 'POST', newUser)).status, 403);
+  assert.equal((await call('/team/accounts', 'POST', newUser, admin.token)).status, 201);
+  const guest = await (await call('/team/login', 'POST', newUser)).json();
+  assert.equal(guest.code, admin.code);
+  assert.equal((await call(`/rooms/${guest.code}/members/${guest.id}`, 'PUT', { count: 4, active: true, round: 0 }, guest.token)).status, 200);
+  assert.equal(openTeam(file).room.members.get(guest.id).count, 4);
+  assert.equal((await call('/team/clips', 'GET', null, guest.token)).status, 503);
+  assert.equal((await call(`/rooms/${guest.code}/members/${guest.id}`, 'DELETE', null, guest.token)).status, 200);
+  assert.equal((await call(`/rooms/${guest.code}`, 'GET', null, guest.token)).status, 401);
+});

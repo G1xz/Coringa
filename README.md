@@ -41,6 +41,18 @@ O setup baixa o modelo facial (~3,8 MB) e o conector de lobby para Windows (~56 
 
 ## Placar e escopo
 
+### Sala permanente e clipes privados
+
+Em **Sala permanente da equipe**, entre com seu usuário e senha. O administrador cria as contas no próprio Coringa. A sala, o placar e os usuários sobrevivem a reinícios do servidor. O servidor da equipe rejeita entradas por convite. A turma pode usar a sala mesmo quando o administrador estiver offline.
+
+Em **Clipes privados**, escolha a resolução e 30 ou 60 FPS, depois selecione a janela do jogo. **Clipar** exporta até os últimos 30 segundos disponíveis como vídeo WebM sem áudio. A resolução e o FPS são alvos, limitados pela fonte e pelo computador. A captura privada é independente do compartilhamento ao vivo. Desligar a captura apaga o trecho ainda não exportado. Sem Drive configurado, o botão abre o salvamento no PC.
+
+Com o Drive conectado, a biblioteca mostra os clipes do próprio usuário e, para o administrador, os clipes encaminhados para divulgação. A API confere a propriedade antes de baixar ou encaminhar um arquivo. O proprietário da conta Google conserva acesso aos arquivos diretamente pelo Drive. Use uma conta/pasta privada para não expor material inédito por permissões do Google.
+
+Para rodar o servidor da equipe, use Node 22+ e defina `CORINGA_TEAM_FILE` com o caminho para um arquivo privado dentro de diretório gravável pelo serviço. Crie o primeiro administrador com `node room-server.mjs create-admin usuario Apelido`, fornecendo a senha pela entrada padrão. Depois, inicie o servidor normalmente e configure HTTPS e proxy WebSocket. Execute o provisionamento inicial com o serviço parado.
+
+Para ativar o Google Drive pessoal, habilite a Drive API no projeto Google Cloud e autorize a conta proprietária com OAuth, acesso offline e escopo `https://www.googleapis.com/auth/drive.file`. Configure no servidor `CORINGA_GOOGLE_CLIENT_ID`, `CORINGA_GOOGLE_CLIENT_SECRET` e `CORINGA_GOOGLE_REFRESH_TOKEN`. `CORINGA_GOOGLE_FOLDER_ID` é opcional e deve apontar para uma pasta privada acessível ao aplicativo. Guarde as credenciais no arquivo de ambiente do serviço, com acesso restrito, e reinicie o serviço. Ao entrar novamente, o Coringa passa a oferecer a biblioteca e upload. O servidor transmite o arquivo para uma sessão de upload do Drive, com máximo de 64 MiB e três envios concorrentes. Caso um envio falhe, o trecho fica no cliente para tentar novamente ou salvar no PC.
+
 Conta um participante por câmera. O placar local pode ser exportado em JSON e apagado em **Zerar**. Renomear preserva a sessão, o tempo e os pontos; se o histórico já contém os dois apelidos, os totais locais são unidos. O armazenamento do aplicativo é separado do navegador usado anteriormente.
 
 ### Placar da call

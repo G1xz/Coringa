@@ -34,6 +34,21 @@
         <div class="panel-heading"><h2 id="room-title">O lobby da call</h2><span class="small-tag">AO VIVO</span></div>
         <p class="ranking-sub">Placar e câmeras da turma. Cada participante controla o compartilhamento da própria imagem.</p>
         <p id="room-browser-note" class="settings-note">As salas estão disponíveis no aplicativo para Windows.</p>
+        <form id="team-login" class="coringa-form">
+          <h3>Sala permanente da equipe</h3>
+          <label>Servidor HTTPS <input id="team-server" type="url" value="https://coringa.163-176-48-54.sslip.io" required></label>
+          <label>Usuário <input id="team-user" autocomplete="username" maxlength="24" required></label>
+          <label>Senha <input id="team-password" type="password" autocomplete="current-password" maxlength="128" required></label>
+          <button class="icon-button" type="submit">Entrar na equipe</button>
+        </form>
+        <form id="team-provision" class="coringa-form" hidden>
+          <h3>Criar conta da equipe</h3>
+          <label>Usuário <input id="new-team-user" minlength="3" maxlength="24" required></label>
+          <label>Apelido <input id="new-team-name" maxlength="24" required></label>
+          <label>Senha inicial <input id="new-team-password" type="password" autocomplete="new-password" minlength="12" maxlength="128" required></label>
+          <button class="icon-button" type="submit">Criar conta</button>
+          <p id="team-provision-status" role="status"></p>
+        </form>
         <div class="room-actions"><button id="online-room" class="icon-button">Criar lobby online</button><button id="copy-invite" class="icon-button" disabled>Copiar convite</button><button id="leave-room" class="text-button" hidden>Sair do lobby</button></div>
         <label class="invite-label" for="room-invite">Convite do lobby</label><div class="invite-row"><input id="room-invite" placeholder="Cole aqui o convite CORINGA1…" spellcheck="false" autocomplete="off"><button id="join-invite" class="icon-button">Entrar com convite</button></div>
         <p class="settings-note">Você cria e copia o convite. Seus amigos abrem o app, colam e entram. O anfitrião mantém o Coringa aberto ou na bandeja enquanto a call durar.</p>
@@ -44,6 +59,20 @@
         <p id="reset-room-confirm" class="reset-confirm" hidden>Zerar os pontos de todos neste lobby? <button id="confirm-room-reset" class="text-button">Sim, zerar</button> <button id="cancel-room-reset" class="text-button">Cancelar</button></p>
         <ol id="room-ranking"></ol>
       </section>
+      <section class="panel cameras-panel" aria-labelledby="clips-title">
+        <h2 id="clips-title">Clipes privados</h2>
+        <p class="settings-note">Selecione a janela do jogo para preparar os últimos 30 segundos. Captura sem áudio.</p>
+        <div class="coringa-form">
+          <label>Resolução <select id="clip-size"><option value="720">Até 720p</option><option value="1080" selected>Até 1080p</option><option value="1440">Até 1440p</option></select></label>
+          <label>Quadros por segundo <select id="clip-fps"><option value="30">30 FPS</option><option value="60">60 FPS</option></select></label>
+          <button id="clip-start" class="icon-button" disabled>Iniciar captura privada</button>
+          <button id="clip-save" class="icon-button" disabled>Clipar</button>
+          <button id="clip-local" class="text-button" hidden>Salvar no PC</button>
+        </div>
+        <video id="clip-preview" muted playsinline hidden></video>
+        <p id="clip-status" role="status" class="settings-note">Abra no Coringa para Windows para capturar.</p>
+        <div id="clip-library" hidden><h3>Meus clipes e seleção de divulgação</h3><button id="clip-refresh" class="text-button">Atualizar lista</button><ol id="clip-list"></ol><button id="clip-next" class="text-button" hidden>Mais clipes</button></div>
+      </section>
       <section class="panel cameras-panel" aria-labelledby="cameras-title">
         <div class="panel-heading"><h2 id="cameras-title">Câmeras e telas da call</h2><button id="share-screen" class="icon-button" disabled>Compartilhar tela</button></div>
         <p id="camera-message" class="settings-note">Entre no lobby para ver as câmeras dos participantes.</p>
@@ -53,6 +82,6 @@
       </section>
       <section class="how"><div><span>↳ COMO FUNCIONA</span><p>Você sorri. A câmera percebe. O placar sobe.</p></div><p>Riu? Conta 1. Continuou rindo?<br><strong>+1 a cada 4 segundos seguidos.</strong></p><p>Boa iluminação ajuda a pegar risadinhas.<br>Um participante por câmera nesta versão.</p></section>
     </main>
-    <footer><span>FEITO PARA QUEM RI DE TUDO.</span><span>Coringa / v0.9 <span class="footer-star">✳</span></span></footer><p id="update-status" class="update-status"></p>
+    <footer><span>FEITO PARA QUEM RI DE TUDO.</span><span>Coringa / v0.10 <span class="footer-star">✳</span></span></footer><p id="update-status" class="update-status"></p>
   </div>
 </body></html>
