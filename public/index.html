@@ -10,22 +10,21 @@
     <header class="topbar">
       <a class="brand" href="#servidores" aria-label="Coringa, início"><span class="brand-mark" aria-hidden="true">c:</span>Coringa</a>
       <nav aria-label="Áreas do Coringa">
-        <a class="nav-rooms" href="#servidores">Servidores</a>
+        <a class="nav-rooms" href="#servidores" aria-current="page">Call</a>
         <a class="nav-counter" href="#risometro">Risômetro</a>
-        <a class="nav-clips" href="#clipes">Clipes</a>
+        <a class="nav-clips" href="#clipes">Meus clipes</a>
       </nav>
       <button id="quit-app" class="text-button" type="button" hidden>Sair do Coringa</button>
     </header>
     <main>
-      <div class="call-grid">
-      <section class="panel room-panel" id="servidores" aria-labelledby="room-title">
-        <div class="panel-heading"><h1 id="room-title">Servidores</h1><button id="team-logout" class="text-button" type="button" hidden>Sair da conta</button></div>
+      <div class="call-grid app-view" id="servidores">
+      <section class="panel room-panel" aria-labelledby="room-title">
+        <div class="panel-heading"><h1 id="room-title">Acessar a call</h1><button id="team-logout" class="text-button" type="button" hidden>Sair da conta</button></div>
         <p id="room-browser-note" class="settings-note">As salas estão disponíveis no aplicativo para Windows.</p>
         <form id="team-login" class="coringa-form">
           <label>Usuário <input id="team-user" autocomplete="username" maxlength="24" required></label>
           <label>Senha <input id="team-password" type="password" autocomplete="current-password" maxlength="128" required></label>
           <button class="primary" type="submit">Entrar</button>
-          <p class="settings-note team-login-options">Primeira vez? Peça ao administrador da equipe para criar sua conta.</p>
           <details class="team-login-options">
             <summary>Configuração de conexão</summary>
             <label>Endereço HTTPS <input id="team-server" type="url" value="https://coringa.163-176-48-54.sslip.io" required></label>
@@ -74,12 +73,12 @@
         <div id="screen-grid" hidden></div>
         <div id="camera-empty" class="media-empty">
           <span class="camera-symbol" aria-hidden="true"></span>
-          <p>Nenhuma câmera no canal</p>
+          <p>Nenhuma câmera compartilhada</p>
         </div>
         <div id="camera-grid" class="camera-grid"></div>
       </section>
       </div>
-      <div class="workspace" id="risometro">
+      <div class="workspace app-view" id="risometro" hidden>
         <section class="panel counter-card" aria-labelledby="counter-title">
           <div class="panel-heading"><h2 id="counter-title">Risômetro</h2><span class="status" id="status">Em espera</span></div>
           <div class="counter-area">
@@ -105,11 +104,18 @@
           <div class="range-ends"><span>Só gargalhadas</span><span>Até risadinhas</span></div>
           <button id="calibrate" class="text-button" disabled>Ajustar rosto neutro (opcional)</button>
         </section>
+        <section class="ranking panel" aria-labelledby="ranking-title">
+          <h2 id="ranking-title">Placar deste PC</h2>
+          <ol id="ranking"></ol>
+          <p id="empty-ranking" class="empty">Nenhuma risada registrada.</p>
+          <div class="ranking-actions"><button id="export" class="text-button">Exportar placar</button><button id="reset" class="text-button">Zerar</button></div>
+          <p class="reset-confirm" id="reset-confirm" hidden>Apagar o placar salvo? <button id="confirm-reset" class="text-button">Sim, apagar</button> <button id="cancel-reset" class="text-button">Cancelar</button></p>
+        </section>
       </div>
-      <div class="workspace bottom-grid">
-      <section class="panel clips-panel" id="clipes" aria-labelledby="clips-title">
-        <h2 id="clips-title">Clipes privados</h2>
-        <p class="settings-note">Selecione a janela do jogo para preparar os últimos 30 segundos. Captura sem áudio.</p>
+      <div class="workspace clips-grid app-view" id="clipes" hidden>
+      <section class="panel clips-panel" aria-labelledby="clips-title">
+        <h2 id="clips-title">Captura</h2>
+        <p class="settings-note">Clipes dos últimos 30 segundos da janela selecionada, sem áudio.</p>
         <div class="coringa-form">
           <label>Resolução <select id="clip-size"><option value="720">Até 720p</option><option value="1080" selected>Até 1080p</option><option value="1440">Até 1440p</option></select></label>
           <label>Quadros por segundo <select id="clip-fps"><option value="30">30 FPS</option><option value="60">60 FPS</option></select></label>
@@ -120,17 +126,30 @@
         <video id="clip-preview" muted playsinline hidden></video>
         <p id="clip-destination" class="settings-note"></p>
         <p id="clip-status" role="status" class="settings-note">Abra no Coringa para Windows para capturar.</p>
-        <div id="clip-library" hidden><h3>Meus clipes e seleção de divulgação</h3><button id="clip-refresh" class="text-button">Atualizar lista</button><ol id="clip-list"></ol><button id="clip-next" class="text-button" hidden>Mais clipes</button><p id="clip-library-status" class="settings-note" role="status"></p></div>
       </section>
-      <section class="ranking panel" aria-labelledby="ranking-title">
-        <h2 id="ranking-title">Placar deste PC</h2>
-        <ol id="ranking"></ol>
-        <p id="empty-ranking" class="empty">Nenhuma risada registrada.</p>
-        <div class="ranking-actions"><button id="export" class="text-button">Exportar placar</button><button id="reset" class="text-button">Zerar</button></div>
-        <p class="reset-confirm" id="reset-confirm" hidden>Apagar o placar salvo? <button id="confirm-reset" class="text-button">Sim, apagar</button> <button id="cancel-reset" class="text-button">Cancelar</button></p>
+      <section class="panel library-panel" aria-labelledby="library-title">
+        <div class="panel-heading"><h2 id="library-title">Meus clipes</h2><button id="clip-choose" type="button" class="text-button" disabled>Abrir arquivo…</button></div>
+        <input id="clip-file" type="file" accept=".webm,.mp4,video/webm,video/mp4" hidden>
+        <div id="clip-playback" hidden>
+          <div class="panel-heading"><h3 id="clip-play-title"></h3><button id="clip-close" type="button" class="text-button">Fechar vídeo</button></div>
+          <video id="clip-player" controls playsinline preload="metadata" hidden></video>
+          <p id="clip-play-status" class="settings-note" role="status"></p>
+        </div>
+        <div id="clip-library">
+          <div class="panel-heading"><h3>Google Drive</h3><button id="clip-refresh" class="text-button" hidden>Atualizar</button></div>
+          <ol id="clip-list"></ol>
+          <p id="clip-drive-empty" class="settings-note"></p>
+          <button id="clip-next" class="text-button" hidden>Mais clipes</button>
+          <p id="clip-library-status" class="settings-note" role="status"></p>
+        </div>
+        <div id="clip-local-library">
+          <h3>Neste PC</h3>
+          <ol id="clip-local-list"></ol>
+          <p id="clip-local-empty" class="settings-note">Nenhum clipe na pasta Vídeos / Coringa.</p>
+        </div>
       </section>
       </div>
     </main>
-    <footer><span>Coringa 0.12.0</span><p id="update-status" role="status"></p></footer>
+    <footer><span>Coringa 0.13.0</span><p id="update-status" role="status"></p></footer>
   </div>
 </body></html>

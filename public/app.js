@@ -229,3 +229,16 @@ window.addEventListener('pagehide', () => stop());
 navigator.mediaDevices?.addEventListener('devicechange', devices);
 sensitivity(); renderRanking(); devices();
 setupClips();
+const viewLinks = [...document.querySelectorAll('.topbar nav a')];
+function showView() {
+  const page = viewLinks.find(link => link.hash === location.hash) ?? viewLinks[0];
+  for (const link of viewLinks) {
+    $(link.hash.slice(1)).hidden = link !== page;
+    if (link === page) link.setAttribute('aria-current', 'page');
+    else link.removeAttribute('aria-current');
+  }
+  window.scrollTo(0, 0);
+  window.dispatchEvent(new CustomEvent('coringa-view', { detail: page.hash }));
+}
+window.addEventListener('hashchange', showView);
+showView();

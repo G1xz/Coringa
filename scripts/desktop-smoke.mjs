@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, rm, readFile } from 'node:fs/promises';
+import { mkdtemp, rm, readFile, readdir } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { chromium } from '@playwright/test';
@@ -14,8 +14,8 @@ const server = createRoomServer(); await new Promise(resolve => server.listen(0,
 const peer = new RoomClient();
 let application, child, page;
 try {
-  const clipFile = path.join(profile, 'capture-test.webm');
-  const env = { ...process.env, CORINGA_TEST: '1', CORINGA_TEST_PROFILE: profile, CORINGA_TEST_CLIP_FILE: clipFile }; delete env.ELECTRON_RUN_AS_NODE;
+  const clipFolder = path.join(profile, 'clips');
+  const env = { ...process.env, CORINGA_TEST: '1', CORINGA_TEST_PROFILE: profile, CORINGA_TEST_CLIP_FOLDER: clipFolder }; delete env.ELECTRON_RUN_AS_NODE;
   if (process.env.CORINGA_TEST_REAL_TUNNEL === '1') delete env.CORINGA_TEST_LOBBY_URL;
   else env.CORINGA_TEST_LOBBY_URL = `http://127.0.0.1:${server.address().port}`;
   const executable = process.env.CORINGA_EXECUTABLE || createRequire(import.meta.url)('electron');
@@ -63,7 +63,8 @@ try {
       const stream = await original(constraints); window.testStreams.push(stream); return stream;
     };
   });
-  await page.reload(); await page.locator('#name').fill('Gui'); await page.locator('#save-name').click(); await page.locator('#start').click();
+  await page.reload(); await page.locator('.nav-counter').click();
+  await page.locator('#name').fill('Gui'); await page.locator('#save-name').click(); await page.locator('#start').click();
   await page.waitForFunction(() => document.querySelector('#status').textContent === 'Sem rosto', { timeout: 30000 });
   await page.locator('#start').click();
   console.log('OK: modelo real e câmera sintética no Electron.');
@@ -73,25 +74,27 @@ try {
   await page.locator('#clip-start').click();
   await page.waitForFunction(() => document.querySelector('#clip-status').textContent.includes('alvo de 60 FPS'));
   await page.waitForFunction(() => !document.querySelector('#clip-local').disabled);
+  const captureTime = await page.locator('#clip-preview').evaluate(video => video.currentTime);
+  await page.locator('.nav-rooms').click();
+  await page.waitForFunction(time => document.querySelector('#clip-preview').currentTime > time + .5, captureTime);
+  await page.locator('.nav-clips').click();
   assert.equal(await page.locator('#clip-save').isDisabled(), true);
   assert.match(await page.locator('#clip-destination').textContent(), /entre com sua conta/);
   await page.locator('#clip-local').click();
   await page.waitForFunction(() => document.querySelector('#clip-status').textContent.includes('Clipe salvo no PC.'));
-  const clip = await readFile(clipFile);
+  const [file] = await readdir(clipFolder);
+  const clip = await readFile(path.join(clipFolder, file));
   assert.equal(clip.readUInt32BE(), 0x1a45dfa3);
-  await page.evaluate(async data => {
-    const blob = new Blob([Uint8Array.from(atob(data), character => character.charCodeAt(0))], { type: 'video/webm' });
-    const video = document.createElement('video');
-    video.src = URL.createObjectURL(blob);
-    await new Promise((resolve, reject) => { video.onloadeddata = resolve; video.onerror = reject; });
-    URL.revokeObjectURL(video.src);
-    if (video.videoWidth !== 640) throw new Error('Dimensão inesperada.');
-  }, clip.toString('base64'));
+  await page.locator('#clip-local-list').getByRole('button', { name: 'Assistir' }).click();
+  await page.waitForFunction(() => document.querySelector('#clip-player').videoWidth === 640);
+  await page.getByRole('button', { name: 'Fechar vídeo' }).click();
   await page.locator('#clip-start').click();
   assert.equal(await page.evaluate(() => window.testScreen.getVideoTracks()[0].readyState), 'ended');
   console.log('OK: captura privada com opção 60 FPS, exportação e reprodução de WebM.');
   await page.route('**/vision.js', route => route.fulfill({ contentType: 'text/javascript', body: visionFixture({ repeat: true, sustained: true }) }));
-  await page.reload(); await page.locator('#name').fill('Gui'); await page.locator('#save-name').click();
+  await page.reload(); await page.locator('.nav-counter').click();
+  await page.locator('#name').fill('Gui'); await page.locator('#save-name').click();
+  await page.locator('.nav-rooms').click();
   await page.locator('#guest-rooms > summary').click();
   await page.locator('#online-room').click();
   await page.waitForFunction(() => {
@@ -108,6 +111,7 @@ try {
   await peer.connect({ ...invite, name: 'Bia', create: false }); await peer.sync(7, true);
   const mediaFrames = [];
   peer.openMedia(data => mediaFrames.push(JSON.parse(data)), () => {});
+  await page.locator('.nav-counter').click();
   await page.locator('#start').click();
   await page.waitForFunction(() => document.querySelector('#signal-label').textContent === 'Movimento de fala ignorado');
   assert.equal(await page.locator('#count').textContent(), '0');
@@ -116,6 +120,7 @@ try {
   assert.equal(await page.locator('#name').isDisabled(), false);
   await page.locator('#name').fill('Gui Atualizado'); await page.locator('#save-name').click();
   assert.equal(Number(await page.locator('#count').textContent()), beforeRename);
+  await page.locator('.nav-rooms').click();
   await page.waitForFunction(() => document.querySelector('#room-ranking').textContent.includes('Gui Atualizado'));
   const sampleImage = await page.evaluate(() => { const canvas = document.createElement('canvas'); canvas.width = 320; canvas.height = 240; canvas.getContext('2d').drawImage(document.querySelector('#camera'), 0, 0, 320, 240); return canvas.toDataURL('image/jpeg', .4); });
   await peer.camera(sampleImage);

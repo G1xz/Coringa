@@ -10,8 +10,11 @@ export function setupClips() {
   const desktop = window.coringaDesktop;
   if (!desktop) return;
   const video = $('clip-preview');
+  const player = $('clip-player');
   let stream, encoder, timer, starting = false, saving = false, cloud = false, teamActive = false;
   let packets = [], bytes = 0, pendingClip, cursor, libraryGeneration = 0, accountGeneration = 0;
+  let playbackGeneration = 0, playingSource, playbackUrl;
+  const dateLabel = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
   function ui() {
     $('clip-start').disabled = starting;
     $('clip-start').textContent = stream ? 'Parar captura privada' : 'Iniciar captura privada';
@@ -21,7 +24,7 @@ export function setupClips() {
     $('clip-local').disabled = !ready || saving;
     $('clip-destination').textContent = cloud ? 'Google Drive conectado. Seus envios aparecem em Meus clipes.' :
       teamActive ? 'O Drive está indisponível para esta sessão. Você pode salvar no PC.' :
-        'Para salvar no Google Drive, entre com sua conta em Servidores.';
+        'Para salvar no Google Drive, entre com sua conta na Call.';
   }
   function stop() {
     clearInterval(timer);
@@ -125,10 +128,73 @@ export function setupClips() {
       if (destination === 'drive') clipStatus('Enviando clipe privado ao Google Drive…');
       const result = await desktop.clipSave(pendingClip, destination);
       if (generation !== accountGeneration) return;
-      if (result) { pendingClip = undefined; clipStatus(result === 'drive' ? 'Clipe salvo no Google Drive.' : 'Clipe salvo no PC.'); if (cloud) refresh(); }
+      if (result) {
+        pendingClip = undefined;
+        if (result === 'drive') { clipStatus('Clipe salvo no Google Drive.'); refresh(); }
+        else { clipStatus('Clipe salvo no PC. Ele já aparece em Meus clipes.'); refreshLocal(); }
+      }
       else clipStatus('Salvamento cancelado. Você ainda pode salvar este clipe.');
     } catch (error) { if (generation === accountGeneration) clipStatus(cleanError(error)); }
     finally { saving = false; ui(); }
+  }
+  function clipTitle(name) {
+    const stamp = /^coringa-(\d{4}-\d\d-\d\dT\d\d)-(\d\d)-(\d\d\.\d{3}Z)/.exec(name);
+    const date = stamp && new Date(stamp[1] + ':' + stamp[2] + ':' + stamp[3]);
+    return date && Number.isFinite(date.valueOf()) ? dateLabel.format(date) : name;
+  }
+  function resetPlayer() {
+    playbackGeneration++;
+    playingSource = undefined;
+    player.pause();
+    player.removeAttribute('src');
+    player.load();
+    player.hidden = true;
+    if (playbackUrl) URL.revokeObjectURL(playbackUrl);
+    playbackUrl = undefined;
+    $('clip-playback').hidden = true;
+    $('clip-play-status').textContent = '';
+  }
+  async function playClip(name, source, load) {
+    resetPlayer();
+    const generation = playbackGeneration;
+    playingSource = source;
+    $('clip-playback').hidden = false;
+    $('clip-play-title').textContent = clipTitle(name);
+    $('clip-play-status').textContent = 'Carregando vídeo…';
+    try {
+      const result = await load();
+      if (generation !== playbackGeneration) return;
+      const blob = result instanceof Blob ? result : new Blob([result], { type: 'video/webm' });
+      playbackUrl = URL.createObjectURL(blob);
+      player.src = playbackUrl;
+      player.hidden = false;
+      $('clip-play-status').textContent = '';
+      if (!$('clipes').hidden) player.play().catch(() => {});
+    } catch (error) {
+      if (generation === playbackGeneration) $('clip-play-status').textContent = cleanError(error);
+    }
+  }
+  function clipRow(name, source, load) {
+    const row = document.createElement('li');
+    row.className = 'clip-row';
+    const label = document.createElement('span');
+    label.textContent = clipTitle(name);
+    label.title = name;
+    const play = document.createElement('button');
+    play.className = 'icon-button';
+    play.textContent = 'Assistir';
+    play.addEventListener('click', () => playClip(name, source, load));
+    row.append(label, play);
+    return row;
+  }
+  async function refreshLocal() {
+    try {
+      const names = await desktop.clipLocalList();
+      const rows = document.createDocumentFragment();
+      for (const name of names) rows.append(clipRow(name, 'local', () => desktop.clipLocalPreview(name)));
+      $('clip-local-list').replaceChildren(rows);
+      $('clip-local-empty').textContent = names.length ? '' : 'Nenhum clipe na pasta Vídeos / Coringa.';
+    } catch (error) { $('clip-local-empty').textContent = cleanError(error); }
   }
   async function refresh(next) {
     const generation = ++libraryGeneration;
@@ -139,8 +205,8 @@ export function setupClips() {
       const list = $('clip-list');
       if (!next) list.replaceChildren();
       for (const clip of result.files) {
-        const row = document.createElement('li');
-        row.textContent = clip.name + (clip.selected ? ' · divulgação ' : ' ');
+        const row = clipRow(clip.name, 'drive', () => desktop.clipPreview(clip.id));
+        if (clip.selected) row.firstElementChild.textContent += ' · divulgação';
         const download = document.createElement('button');
         download.className = 'text-button'; download.textContent = 'Baixar';
         download.onclick = () => desktop.clipDownload(clip.id).catch(error => clipStatus(cleanError(error)));
@@ -159,6 +225,7 @@ export function setupClips() {
       }
       cursor = result.next;
       $('clip-next').hidden = !cursor;
+      $('clip-drive-empty').textContent = list.childElementCount ? '' : 'Nenhum clipe no Drive.';
     } catch (error) { if (cloud && generation === libraryGeneration) $('clip-library-status').textContent = cleanError(error); }
   }
   $('clip-start').onclick = start;
@@ -166,11 +233,27 @@ export function setupClips() {
   $('clip-local').onclick = () => save('local');
   $('clip-refresh').onclick = () => refresh();
   $('clip-next').onclick = () => { if (cursor) refresh(cursor); };
+  $('clip-close').onclick = resetPlayer;
+  $('clip-choose').disabled = false;
+  $('clip-choose').onclick = () => $('clip-file').click();
+  $('clip-file').onchange = event => {
+    const [file] = event.target.files;
+    event.target.value = '';
+    if (file) playClip(file.name, 'local', () => file);
+  };
+  player.addEventListener('error', () => {
+    if (playbackUrl) $('clip-play-status').textContent = 'Não foi possível reproduzir este vídeo.';
+  });
   desktop.onCommand(command => { if (command === 'stop-clip') { stop(); clipStatus('Captura privada encerrada.'); } });
-  window.addEventListener('pagehide', stop);
+  window.addEventListener('coringa-view', event => {
+    if (event.detail === '#clipes') refreshLocal();
+    else player.pause();
+  });
+  window.addEventListener('pagehide', () => { stop(); resetPlayer(); });
   window.addEventListener('coringa-team', event => {
     if (teamActive && !event.detail.active) {
       accountGeneration++;
+      if (playingSource === 'drive') resetPlayer();
       pendingClip = undefined;
       stop();
       clipStatus('Você saiu da equipe. Inicie outra captura para clipar.');
@@ -178,12 +261,16 @@ export function setupClips() {
     teamActive = event.detail.active;
     cloud = event.detail.cloud;
     libraryGeneration++;
-    $('clip-library').hidden = !cloud;
+    $('clip-refresh').hidden = !cloud;
+    $('clip-next').hidden = true;
+    cursor = undefined;
+    $('clip-drive-empty').textContent = cloud ? '' : 'Entre com sua conta na Call para ver os clipes do Drive.';
     $('clip-library-status').textContent = '';
     $('clip-list').replaceChildren();
     if (cloud) refresh();
     ui();
   });
+  $('clip-drive-empty').textContent = 'Entre com sua conta na Call para ver os clipes do Drive.';
   clipStatus('Captura privada pronta. Selecione qualidade e a janela do jogo.');
   ui();
 }

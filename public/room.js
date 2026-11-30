@@ -6,7 +6,7 @@ export function setupRoom({ getName, prepareName, isRunning, getCamera }) {
   let round = 0, memberId, canReset = false, resetting = false;
   let liveMedia = false, screenStream, choosingScreen = false;
   let team = false, directory = false, administrator = false, currentChannel = '';
-  let serverList = [], refreshing = false, directoryRevision = 0;
+  let serverList = [], refreshing = false, directoryRevision = 0, canCreateServer = false;
   let members = [];
   const liveFrames = new Map();
   const screenCards = new Map();
@@ -24,6 +24,11 @@ export function setupRoom({ getName, prepareName, isRunning, getCamera }) {
     $('team-login').hidden = !bridge || team || connected;
     $('team-login').querySelector('button').disabled = busy;
     $('team-directory').hidden = !team || !directory;
+    $('team-directory').classList.toggle('single-room', !canCreateServer);
+    $('team-create').hidden = !canCreateServer;
+    $('team-server-list').hidden = !canCreateServer && connected;
+    $('room-title').textContent = directory && !canCreateServer && serverList.length ?
+      serverList[0].name : team ? 'Servidores' : 'Acessar a call';
     $('team-admin').hidden = !team || !administrator;
     $('team-logout').hidden = !team;
     $('team-logout').disabled = busy;
@@ -151,10 +156,12 @@ export function setupRoom({ getName, prepareName, isRunning, getCamera }) {
     refreshing = true;
     const revision = directoryRevision;
     try {
-      const { servers } = await bridge.teamServers();
+      const { servers, canCreate = true } = await bridge.teamServers();
       if (!directory || directoryRevision !== revision) return;
+      canCreateServer = canCreate;
       if (!serverList.length) $('team-directory-status').textContent = '';
       if (JSON.stringify(servers) !== JSON.stringify(serverList)) renderServers(servers);
+      else lock();
     } catch {
       if (directory && directoryRevision === revision && !serverList.length) $('team-directory-status').textContent = 'Não foi possível carregar a lista. Tentando novamente…';
     } finally { refreshing = false; }
@@ -180,7 +187,7 @@ export function setupRoom({ getName, prepareName, isRunning, getCamera }) {
     try {
       const result = await bridge.teamJoin(server.code);
       currentChannel = server.code;
-      enterChannel(result, server.name + ' / # ' + server.channel);
+      enterChannel(result, (canCreateServer ? server.name + ' / ' : '') + '# ' + server.channel);
       $('team-directory-status').textContent = '';
       await sync();
     } catch (error) { $('team-directory-status').textContent = error.message.replace(/^Error invoking remote method [\s\S]*?Error: /, ''); }
@@ -188,7 +195,7 @@ export function setupRoom({ getName, prepareName, isRunning, getCamera }) {
   }
   $('team-server-form').addEventListener('submit', async event => {
     event.preventDefault();
-    if (busy || !directory) return;
+    if (busy || !directory || !canCreateServer) return;
     const form = event.currentTarget;
     busy = true; lock();
     try {
@@ -278,6 +285,7 @@ export function setupRoom({ getName, prepareName, isRunning, getCamera }) {
     if (busy || !team) return;
     busy = true;
     directory = false;
+    canCreateServer = false;
     administrator = false;
     clearChannel();
     teamState(false);
@@ -353,7 +361,9 @@ export function setupRoom({ getName, prepareName, isRunning, getCamera }) {
   });
   bridge?.onCommand(command => { if (command === 'stop-screen') stopScreen(); });
   function renderLiveMedia() {
-    renderCameras(members.map(member => ({ ...member, image: liveFrames.get(member.id + ':camera')?.image })));
+    const visible = members.map(member => ({ ...member, image: liveFrames.get(member.id + ':camera')?.image }))
+      .filter(member => member.online || member.image);
+    renderCameras(visible);
     const present = new Set();
     for (const member of members) {
       const frame = liveFrames.get(member.id + ':screen');

@@ -6,6 +6,9 @@ const { createWriteStream } = require('node:fs');
 const { pipeline } = require('node:stream/promises');
 const { Readable } = require('node:stream');
 const { pathToFileURL } = require('node:url');
+const { randomBytes } = require('node:crypto');
+const MAX_CLIP = 64 * 1024 * 1024;
+const localClipName = /^coringa-[\dTZ.-]+-[a-f0-9]{12}\.webm$/;
 let window, tray, service, roomClient, sharedServer, tunnel, updates, blocker, quitting = false, origin;
 let status = { running: false, count: 0 };
 let sharingScreen = false;
@@ -119,8 +122,57 @@ else {
       window.setTitle(value ? 'Coringa · Captura privada ativa' : 'Coringa');
       refreshTray();
     });
+    const clipsFolder = testing && process.env.CORINGA_TEST_CLIP_FOLDER || path.join(app.getPath('videos'), 'Coringa');
+    async function cloudClip(id, connection, signal = AbortSignal.timeout(240_000)) {
+      if (!connection || typeof id !== 'string' || !/^[\w-]{6,128}$/.test(id)) throw new Error('Clipe inválido.');
+      const response = await fetch(connection.server + '/team/clips/' + id, {
+        headers: { Authorization: 'Bearer ' + connection.token }, redirect: 'error', signal,
+      });
+      if (!response.ok || !response.body) throw new Error('Não foi possível abrir este clipe do Drive.');
+      return response;
+    }
+    let previewController;
+    ipcMain.handle('coringa:clip-preview', async (event, id) => {
+      if (!trusted(event)) throw new Error('Origem não permitida.');
+      previewController?.abort();
+      const controller = new AbortController();
+      previewController = controller;
+      const connection = roomClient.teamAccount;
+      try {
+        const response = await cloudClip(id, connection, AbortSignal.any([controller.signal, AbortSignal.timeout(240_000)]));
+        const parts = [];
+        let length = 0;
+        for await (const part of Readable.fromWeb(response.body)) {
+          length += part.length;
+          if (length > MAX_CLIP) throw new Error('O clipe excede o limite de reprodução.');
+          parts.push(part);
+        }
+        if (roomClient.teamAccount !== connection) throw new Error('A sessão da equipe foi encerrada.');
+        return Buffer.concat(parts, length);
+      } finally {
+        if (previewController === controller) previewController = undefined;
+      }
+    });
+    ipcMain.handle('coringa:clip-local-list', async event => {
+      if (!trusted(event)) throw new Error('Origem não permitida.');
+      const entries = await fs.readdir(clipsFolder, { withFileTypes: true }).catch(error => {
+        if (error.code === 'ENOENT') return [];
+        throw error;
+      });
+      return entries.filter(entry => entry.isFile() && localClipName.test(entry.name))
+        .map(entry => entry.name).sort().reverse();
+    });
+    ipcMain.handle('coringa:clip-local-preview', async (event, name) => {
+      if (!trusted(event) || typeof name !== 'string' || !localClipName.test(name)) throw new Error('Clipe inválido.');
+      const file = path.join(clipsFolder, name);
+      const entry = await fs.lstat(file);
+      if (!entry.isFile() || entry.size > MAX_CLIP) throw new Error('Não foi possível abrir este clipe do PC.');
+      const bytes = await fs.readFile(file);
+      if (bytes.length > MAX_CLIP) throw new Error('O clipe excede o limite de reprodução.');
+      return bytes;
+    });
     ipcMain.handle('coringa:clip-save', async (event, bytes, destination) => {
-      if (!trusted(event) || !['drive', 'local'].includes(destination) || Object.prototype.toString.call(bytes) !== '[object ArrayBuffer]' || bytes.byteLength > 64 * 1024 * 1024 || bytes.byteLength < 4) throw new Error('Clipe inválido.');
+      if (!trusted(event) || !['drive', 'local'].includes(destination) || Object.prototype.toString.call(bytes) !== '[object ArrayBuffer]' || bytes.byteLength > MAX_CLIP || bytes.byteLength < 4) throw new Error('Clipe inválido.');
       if (destination === 'drive') {
         if (!roomClient.teamAccount) throw new Error('Entre com sua conta.');
         const { server, token } = roomClient.teamAccount;
@@ -130,13 +182,17 @@ else {
         if (!response.ok) throw new Error('O Drive não recebeu o clipe. Use Salvar no PC ou tente novamente.');
         return 'drive';
       }
-      if (testing && process.env.CORINGA_TEST_CLIP_FILE) {
-        await fs.writeFile(process.env.CORINGA_TEST_CLIP_FILE, Buffer.from(bytes));
-        return 'local';
+      await fs.mkdir(clipsFolder, { recursive: true });
+      const name = 'coringa-' + new Date().toISOString().replaceAll(':', '-') + '-' + randomBytes(6).toString('hex') + '.webm';
+      const file = path.join(clipsFolder, name);
+      const temp = file + '.part';
+      try {
+        await fs.writeFile(temp, Buffer.from(bytes), { flag: 'wx' });
+        await fs.rename(temp, file);
+      } catch (error) {
+        if (error.code !== 'EEXIST') await fs.rm(temp, { force: true });
+        throw error;
       }
-      const result = await dialog.showSaveDialog(window, { defaultPath: 'coringa-' + new Date().toISOString().replaceAll(':', '-') + '.webm', filters: [{ name: 'Vídeo WebM', extensions: ['webm'] }] });
-      if (result.canceled) return null;
-      await fs.writeFile(result.filePath, Buffer.from(bytes));
       return 'local';
     });
     ipcMain.handle('coringa:clip-list', (event, cursor) => {
@@ -152,8 +208,7 @@ else {
       const connection = roomClient.teamAccount;
       const result = await dialog.showSaveDialog(window, { defaultPath: 'coringa-clipe.webm', filters: [{ name: 'Vídeo WebM', extensions: ['webm'] }] });
       if (result.canceled || roomClient.teamAccount !== connection) return false;
-      const response = await fetch(connection.server + '/team/clips/' + id, { headers: { Authorization: 'Bearer ' + connection.token }, redirect: 'error', signal: AbortSignal.timeout(240_000) });
-      if (!response.ok) throw new Error('Não foi possível baixar este clipe.');
+      const response = await cloudClip(id, connection);
       const temp = result.filePath + '.coringa-part';
       try {
         await pipeline(Readable.fromWeb(response.body), createWriteStream(temp, { flags: 'wx' }));

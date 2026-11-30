@@ -13,5 +13,5 @@ if (process.argv[2] === 'create-admin') {
   const { CORINGA_GOOGLE_CLIENT_ID: clientId, CORINGA_GOOGLE_CLIENT_SECRET: clientSecret,
     CORINGA_GOOGLE_REFRESH_TOKEN: refreshToken, CORINGA_GOOGLE_FOLDER_ID: folderId } = process.env;
   const clips = team && clientId && clientSecret && refreshToken ? driveClips({ clientId, clientSecret, refreshToken, folderId }) : undefined;
-  createRoomServer({ team, clips }).listen(port, process.env.HOST || '127.0.0.1', () => console.log(`Coringa pronto na porta ${port}.`));
+  createRoomServer({ team, clips, primaryServer: process.env.CORINGA_PRIMARY_SERVER }).listen(port, process.env.HOST || '127.0.0.1', () => console.log(`Coringa pronto na porta ${port}.`));
 }

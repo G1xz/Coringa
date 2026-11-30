@@ -34,6 +34,7 @@ try {
     };
   });
   await page.goto(base);
+  await page.locator('.nav-counter').click();
   await page.locator('#start').click();
   await page.waitForFunction(() => document.querySelector('#name-message').textContent.includes('Digite seu apelido'));
   await page.locator('#name').fill('Gui'); await page.locator('#save-name').click();

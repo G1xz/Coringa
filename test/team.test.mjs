@@ -104,4 +104,16 @@ test('contas escolhem canais persistentes com placares e mídia isolados', async
   const legacy = await authenticate('gui', false);
   assert.equal(legacy.code, team.code);
   assert.equal((await call('/rooms/' + team.code, 'GET', legacy.token)).status, 200);
+  const singleServer = createRoomServer({ team, primaryServer: code });
+  await new Promise(resolve => singleServer.listen(0, '127.0.0.1', resolve));
+  try {
+    const url = 'http://127.0.0.1:' + singleServer.address().port;
+    const headers = { Authorization: 'Bearer ' + bia.token, 'Content-Type': 'application/json' };
+    const directory = await fetch(url + '/team/servers', { headers });
+    assert.deepEqual(await directory.json(), { servers: [created.data], canCreate: false });
+    const hidden = await fetch(url + '/team/channels/' + team.code + '/join', { method: 'POST', headers, body: '{}' });
+    assert.equal(hidden.status, 404);
+    const create = await fetch(url + '/team/servers', { method: 'POST', headers, body: JSON.stringify({ name: 'Outro', channel: 'Geral' }) });
+    assert.equal(create.status, 403);
+  } finally { await new Promise(resolve => singleServer.close(resolve)); }
 });
