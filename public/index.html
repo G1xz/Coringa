@@ -2,41 +2,29 @@
 <html lang="pt-BR">
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#101310"><title>Coringa · Cada risada conta</title>
+  <meta name="theme-color" content="#121319"><title>Coringa · Cada risada conta</title>
   <link rel="stylesheet" href="/style.css"><script type="module" src="/app.js"></script>
 </head>
 <body>
   <div class="shell">
-    <header><a class="brand" href="/" aria-label="Coringa, início"><span class="brand-mark">c<span>:</span></span>coringa<span class="beta">BETA</span></a><span class="local"><i></i> Análise facial neste navegador</span></header>
+    <header class="topbar">
+      <a class="brand" href="#servidores" aria-label="Coringa, início"><span class="brand-mark" aria-hidden="true">c:</span>Coringa</a>
+      <nav aria-label="Áreas do Coringa">
+        <a class="nav-rooms" href="#servidores">Servidores</a>
+        <a class="nav-counter" href="#risometro">Risômetro</a>
+        <a class="nav-clips" href="#clipes">Clipes</a>
+      </nav>
+      <button id="quit-app" class="text-button" type="button" hidden>Sair do Coringa</button>
+    </header>
     <main>
-      <div class="intro"><div><p class="eyebrow">O PLACAR MAIS SÉRIO DA CALL</p><h1>Perdeu a linha?<br><span>A gente conta.</span></h1><p class="subtitle">Da risadinha ao surto. Descubra quem é o coringa da vez.</p></div><div class="doodle" aria-hidden="true"><span>✳</span><p>até o “hehe”<br>entra na conta ↙</p></div></div>
-      <p class="background-note" id="background-note"></p>
-      <button id="quit-app" class="text-button" hidden>Sair do Coringa e desligar câmera ↗</button>
-      <div class="workspace">
-        <section class="counter-card" aria-labelledby="counter-title">
-          <div class="card-top"><h2 id="counter-title">Seu risômetro</h2><span class="status" id="status">Em espera</span></div>
-          <div class="counter-area"><div class="camera-preview"><video id="camera" autoplay playsinline muted></video><span id="camera-placeholder">Sua câmera aparece aqui</span></div><div class="number" id="count" aria-live="polite">0</div><p>risadas nesta sessão</p><span class="session-time" id="timer">00:00 de sessão</span></div>
-          <div class="signal"><div class="signal-label"><span id="signal-label">Câmera desligada</span><span id="score">—</span></div><div class="meter"><div id="meter-fill"></div></div><p id="hint" role="status">Quando estiver pronto, deixe a risada escapar.</p></div>
-          <button class="primary" id="start"><span aria-hidden="true">◉</span> Começar a contar <span aria-hidden="true">↗</span></button>
-          <p class="privacy">Sem áudio ou gravação. No lobby, sua prévia é compartilhada se a opção estiver ligada.</p>
-        </section>
-        <aside>
-          <section class="settings panel" aria-labelledby="settings-title"><div class="panel-heading"><h2 id="settings-title">Antes do primeiro haha</h2><span>01</span></div>
-            <label for="name">Seu apelido</label><div class="name-row"><input id="name" maxlength="24" placeholder="Digite seu apelido" autocomplete="nickname"><button id="save-name" class="icon-button" title="Salvar apelido" aria-label="Salvar apelido">Salvar</button></div><p id="name-message" class="settings-note" role="status">Escolha seu nome. Ele fica salvo e pode ser editado a qualquer momento.</p>
-            <label for="device">Câmera</label><select id="device"><option value="">Padrão do sistema</option></select>
-            <label class="share-camera"><input id="share-camera" type="checkbox" checked> Compartilhar minha câmera no lobby</label><p class="settings-note">Ao contar em um lobby, sua prévia aparece para os participantes. Desmarque para contar sem compartilhar a imagem.</p>
-            <div class="range-label"><label for="sensitivity">Sensibilidade</label><output id="sensitivity-label" for="sensitivity">Alta</output></div><input type="range" id="sensitivity" min="0" max="100" value="75"><div class="range-ends"><span>Só gargalhadas</span><span>Até risadinhas</span></div><p class="settings-note">Risadas leves precisam de sinais além da boca. Sorriso é uma aproximação visual de risada.</p><button id="calibrate" class="text-button" disabled>Ajustar rosto neutro (opcional) ↗</button><p class="settings-note">Clique em Começar a contar e pronto. Não precisa falar ou fazer calibração para iniciar.</p>
-          </section>
-          <section class="ranking panel" aria-labelledby="ranking-title"><div class="panel-heading"><h2 id="ranking-title">Os coringas</h2><span class="small-tag">NESTE NAVEGADOR</span></div><p class="ranking-sub">Risadas acumuladas por apelido.</p><ol id="ranking"></ol><p id="empty-ranking" class="empty">O trono está vazio.<br>A primeira risada pode ser sua.</p><div class="ranking-actions"><button id="export" class="text-button">Exportar placar ↗</button><button id="reset" class="text-button muted">Zerar</button></div><p class="reset-confirm" id="reset-confirm" hidden>Apagar o placar salvo? <button id="confirm-reset" class="text-button">Sim, apagar</button> <button id="cancel-reset" class="text-button">Cancelar</button></p></section>
-        </aside>
-      </div>
-      <section class="panel room-panel" aria-labelledby="room-title">
-        <div class="panel-heading"><h2 id="room-title">Servidores</h2><button id="team-logout" class="text-button" type="button" hidden>Sair da conta</button></div>
+      <div class="call-grid">
+      <section class="panel room-panel" id="servidores" aria-labelledby="room-title">
+        <div class="panel-heading"><h1 id="room-title">Servidores</h1><button id="team-logout" class="text-button" type="button" hidden>Sair da conta</button></div>
         <p id="room-browser-note" class="settings-note">As salas estão disponíveis no aplicativo para Windows.</p>
         <form id="team-login" class="coringa-form">
           <label>Usuário <input id="team-user" autocomplete="username" maxlength="24" required></label>
           <label>Senha <input id="team-password" type="password" autocomplete="current-password" maxlength="128" required></label>
-          <button class="icon-button" type="submit">Entrar</button>
+          <button class="primary" type="submit">Entrar</button>
           <p class="settings-note team-login-options">Primeira vez? Peça ao administrador da equipe para criar sua conta.</p>
           <details class="team-login-options">
             <summary>Configuração de conexão</summary>
@@ -80,7 +68,46 @@
         </div>
         <p id="room-message" class="settings-note" role="status"></p>
       </section>
-      <section class="panel cameras-panel" aria-labelledby="clips-title">
+      <section class="panel media-panel" aria-labelledby="cameras-title">
+        <div class="panel-heading"><h2 id="cameras-title">Câmeras e telas</h2><button id="share-screen" class="icon-button" disabled>Compartilhar tela</button></div>
+        <p id="camera-message" class="settings-note" role="status">Entre em um canal para ver as câmeras dos participantes.</p>
+        <div id="screen-grid" hidden></div>
+        <div id="camera-empty" class="media-empty">
+          <span class="camera-symbol" aria-hidden="true"></span>
+          <p>Nenhuma câmera no canal</p>
+        </div>
+        <div id="camera-grid" class="camera-grid"></div>
+      </section>
+      </div>
+      <div class="workspace" id="risometro">
+        <section class="panel counter-card" aria-labelledby="counter-title">
+          <div class="panel-heading"><h2 id="counter-title">Risômetro</h2><span class="status" id="status">Em espera</span></div>
+          <div class="counter-area">
+            <div class="camera-preview"><video id="camera" autoplay playsinline muted></video><span id="camera-placeholder">Sua prévia aparece aqui</span></div>
+            <div class="counter-value"><div class="number" id="count" aria-live="polite">0</div><p>risadas nesta sessão</p><span class="session-time" id="timer">00:00 de sessão</span></div>
+          </div>
+          <div class="signal">
+            <div class="signal-label"><span id="signal-label">Câmera desligada</span><span id="score">—</span></div>
+            <div class="meter"><div id="meter-fill"></div></div><p id="hint" role="status">Inicie a câmera para contar risadas.</p>
+          </div>
+          <button class="primary" id="start">Começar a contar</button>
+          <p class="privacy" id="background-note"></p>
+        </section>
+        <section class="settings panel" aria-labelledby="settings-title">
+          <h2 id="settings-title">Preferências do risômetro</h2>
+          <label for="name">Seu apelido</label>
+          <div class="name-row"><input id="name" maxlength="24" autocomplete="nickname"><button id="save-name" class="icon-button" aria-label="Salvar apelido">Salvar</button></div>
+          <p id="name-message" class="settings-note" role="status"></p>
+          <label for="device">Câmera</label><select id="device"><option value="">Padrão do sistema</option></select>
+          <label class="share-camera"><input id="share-camera" type="checkbox" checked> Compartilhar câmera no canal</label>
+          <div class="range-label"><label for="sensitivity">Sensibilidade</label><output id="sensitivity-label" for="sensitivity">Alta</output></div>
+          <input type="range" id="sensitivity" min="0" max="100" value="75">
+          <div class="range-ends"><span>Só gargalhadas</span><span>Até risadinhas</span></div>
+          <button id="calibrate" class="text-button" disabled>Ajustar rosto neutro (opcional)</button>
+        </section>
+      </div>
+      <div class="workspace bottom-grid">
+      <section class="panel clips-panel" id="clipes" aria-labelledby="clips-title">
         <h2 id="clips-title">Clipes privados</h2>
         <p class="settings-note">Selecione a janela do jogo para preparar os últimos 30 segundos. Captura sem áudio.</p>
         <div class="coringa-form">
@@ -95,15 +122,15 @@
         <p id="clip-status" role="status" class="settings-note">Abra no Coringa para Windows para capturar.</p>
         <div id="clip-library" hidden><h3>Meus clipes e seleção de divulgação</h3><button id="clip-refresh" class="text-button">Atualizar lista</button><ol id="clip-list"></ol><button id="clip-next" class="text-button" hidden>Mais clipes</button><p id="clip-library-status" class="settings-note" role="status"></p></div>
       </section>
-      <section class="panel cameras-panel" aria-labelledby="cameras-title">
-        <div class="panel-heading"><h2 id="cameras-title">Câmeras e telas da call</h2><button id="share-screen" class="icon-button" disabled>Compartilhar tela</button></div>
-        <p id="camera-message" class="settings-note">Entre no lobby para ver as câmeras dos participantes.</p>
-        <div id="screen-grid" hidden></div>
-        <p id="camera-empty" class="empty">As câmeras aparecem aqui quando a turma entra.</p>
-        <div id="camera-grid" class="camera-grid"></div>
+      <section class="ranking panel" aria-labelledby="ranking-title">
+        <h2 id="ranking-title">Placar deste PC</h2>
+        <ol id="ranking"></ol>
+        <p id="empty-ranking" class="empty">Nenhuma risada registrada.</p>
+        <div class="ranking-actions"><button id="export" class="text-button">Exportar placar</button><button id="reset" class="text-button">Zerar</button></div>
+        <p class="reset-confirm" id="reset-confirm" hidden>Apagar o placar salvo? <button id="confirm-reset" class="text-button">Sim, apagar</button> <button id="cancel-reset" class="text-button">Cancelar</button></p>
       </section>
-      <section class="how"><div><span>↳ COMO FUNCIONA</span><p>Você sorri. A câmera percebe. O placar sobe.</p></div><p>Riu? Conta 1. Continuou rindo?<br><strong>+1 a cada 4 segundos seguidos.</strong></p><p>Boa iluminação ajuda a pegar risadinhas.<br>Um participante por câmera nesta versão.</p></section>
+      </div>
     </main>
-    <footer><span>FEITO PARA QUEM RI DE TUDO.</span><span>Coringa / v0.11.1 <span class="footer-star">✳</span></span></footer><p id="update-status" class="update-status"></p>
+    <footer><span>Coringa 0.12.0</span><p id="update-status" role="status"></p></footer>
   </div>
 </body></html>

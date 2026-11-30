@@ -195,7 +195,7 @@ if (window.coringaDesktop) {
   window.coringaDesktop.updateStatus().then(showUpdate).catch(() => {});
   $('quit-app').hidden = false;
   $('quit-app').addEventListener('click', () => window.coringaDesktop.quit());
-  $('background-note').textContent = 'Modo aplicativo: pode minimizar ou fechar a janela. A contagem continua na bandeja. Para parar, use Pausar ou Sair do Coringa.';
+  $('background-note').textContent = 'A contagem continua na bandeja. Use Pausar ou Sair do Coringa para parar.';
 } else {
   $('background-note').textContent = 'Para contar com a janela fechada, use o Coringa para Windows. No navegador, mantenha esta aba aberta; o navegador pode limitar a análise em segundo plano.';
 }

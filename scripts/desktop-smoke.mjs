@@ -67,6 +67,8 @@ try {
   await page.waitForFunction(() => document.querySelector('#status').textContent === 'Sem rosto', { timeout: 30000 });
   await page.locator('#start').click();
   console.log('OK: modelo real e câmera sintética no Electron.');
+  await page.locator('.nav-clips').click();
+  assert.equal(new URL(page.url()).hash, '#clipes');
   await page.locator('#clip-fps').selectOption('60');
   await page.locator('#clip-start').click();
   await page.waitForFunction(() => document.querySelector('#clip-status').textContent.includes('alvo de 60 FPS'));

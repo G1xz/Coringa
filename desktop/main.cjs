@@ -17,7 +17,8 @@ else {
   app.on('second-instance', () => { window?.show(); window?.focus(); });
   app.commandLine.appendSwitch('disable-renderer-backgrounding');
   app.commandLine.appendSwitch('disable-background-timer-throttling');
-  const trusted = event => event.sender === window?.webContents && event.senderFrame?.url === origin + '/';
+  const isAppPage = url => url?.split('#', 1)[0] === origin + '/';
+  const trusted = event => event.sender === window?.webContents && isAppPage(event.senderFrame?.url);
   const show = () => { if (window.isMinimized()) window.restore(); window.show(); window.focus(); };
   function refreshTray() {
     if (quitting || !tray || tray.isDestroyed()) return;
@@ -44,7 +45,7 @@ else {
       }).catch(() => {});
     } });
     service = await startLocalServer({ port: testing ? 0 : 39177 }); origin = service.url;
-    window = new BrowserWindow({ width: 1160, height: 960, minWidth: 410, minHeight: 650, title: 'Coringa', backgroundColor: '#101310', icon: path.join(__dirname, 'icon.png'),
+    window = new BrowserWindow({ width: 1160, height: 960, minWidth: 410, minHeight: 650, title: 'Coringa', backgroundColor: '#121319', icon: path.join(__dirname, 'icon.png'),
       webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: false },
     });
     window.removeMenu();
@@ -75,7 +76,7 @@ else {
       callback(selected ? { video: selected } : {});
     });
     window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
-    window.webContents.on('will-navigate', (event, url) => { if (url !== origin + '/') event.preventDefault(); });
+    window.webContents.on('will-navigate', (event, url) => { if (!isAppPage(url)) event.preventDefault(); });
     window.on('close', event => {
       if (!quitting) { event.preventDefault(); window.hide(); }
     });
