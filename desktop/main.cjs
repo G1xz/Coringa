@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Tray, Menu, nativeImage, ipcMain, powerSaveBlocker, dialog, clipboard, desktopCapturer } = require('electron');
+const { app, BrowserWindow, Tray, Menu, nativeImage, ipcMain, powerSaveBlocker, dialog, clipboard, desktopCapturer, safeStorage } = require('electron');
 const path = require('node:path');
 const os = require('node:os');
 const fs = require('node:fs/promises');
@@ -47,6 +47,7 @@ else {
         await fs.rename(sessionsFile + '.tmp', sessionsFile);
       }).catch(() => {});
     } });
+    const teamSessionFile = path.join(app.getPath('userData'), 'team-session.bin');
     service = await startLocalServer({ port: testing ? 0 : 39177 }); origin = service.url;
     window = new BrowserWindow({ width: 1160, height: 960, minWidth: 410, minHeight: 650, title: 'Coringa', backgroundColor: '#121319', icon: path.join(__dirname, 'icon.png'),
       webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: false },
@@ -62,7 +63,7 @@ else {
     });
     window.webContents.session.setDisplayMediaRequestHandler(async (request, callback) => {
       if (request.frame !== window.webContents.mainFrame || !isOwnOrigin(request.securityOrigin) ||
-          !request.userGesture || !request.videoRequested || request.audioRequested) {
+          !request.userGesture || !request.videoRequested) {
         callback({});
         return;
       }
@@ -76,7 +77,7 @@ else {
         const picker = Menu.buildFromTemplate([...choices, { type: 'separator' }, { label: 'Cancelar' }]);
         await new Promise(resolve => picker.popup({ window, callback: resolve }));
       } catch {}
-      callback(selected ? { video: selected } : {});
+      callback(selected ? { video: selected, ...(request.audioRequested && process.platform === 'win32' ? { audio: 'loopback' } : {}) } : {});
     });
     window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     window.webContents.on('will-navigate', (event, url) => { if (!isAppPage(url)) event.preventDefault(); });
@@ -101,9 +102,37 @@ else {
       if (!trusted(event)) throw new Error('Origem não permitida.');
       return roomClient.connect(value);
     });
-    ipcMain.handle('coringa:team-connect', (event, value) => {
+    ipcMain.handle('coringa:team-connect', async (event, value) => {
       if (!trusted(event)) throw new Error('Origem não permitida.');
-      return roomClient.connectTeam(value);
+      const result = await roomClient.connectTeam(value);
+      if (!roomClient.teamSession) return result;
+      try {
+        const { server, token } = roomClient.teamSession;
+        const encrypted = await safeStorage.encryptStringAsync(JSON.stringify({ server, token }));
+        const temp = teamSessionFile + '.tmp';
+        await fs.writeFile(temp, encrypted, { mode: 0o600 });
+        await fs.rename(temp, teamSessionFile);
+        return result;
+      } catch {
+        return { ...result, sessionWarning: 'O Windows não conseguiu salvar esta sessão. Você pode precisar entrar novamente.' };
+      }
+    });
+    ipcMain.handle('coringa:team-resume', async event => {
+      if (!trusted(event)) throw new Error('Origem não permitida.');
+      let saved;
+      try {
+        const encrypted = await fs.readFile(teamSessionFile);
+        saved = JSON.parse((await safeStorage.decryptStringAsync(encrypted)).result);
+      } catch (error) {
+        if (error.code === 'ENOENT') return null;
+        throw new Error('Não foi possível abrir a sessão salva. Entre novamente.');
+      }
+      try { return await roomClient.resumeTeam(saved); }
+      catch (error) {
+        if (![401, 403].includes(error.status)) throw new Error('Sem conexão para recuperar a sessão salva. Tentando novamente.');
+        await fs.rm(teamSessionFile, { force: true });
+        return null;
+      }
     });
     ipcMain.handle('coringa:team-account', (event, value) => {
       if (!trusted(event)) throw new Error('Origem não permitida.');
@@ -115,7 +144,11 @@ else {
     ipcMain.handle('coringa:team-join', (event, code) => {
       if (trusted(event)) return roomClient.joinChannel(code);
     });
-    ipcMain.handle('coringa:team-logout', event => { if (trusted(event)) return roomClient.logout(); });
+    ipcMain.handle('coringa:team-logout', async event => {
+      if (!trusted(event)) return;
+      try { await fs.rm(teamSessionFile, { force: true }); }
+      finally { await roomClient.logout(); }
+    });
     ipcMain.on('coringa:clip-state', (event, value) => {
       if (!trusted(event) || typeof value !== 'boolean') return;
       capturingClip = value;
@@ -244,7 +277,8 @@ else {
       );
     });
     ipcMain.handle('coringa:media-send', (event, kind, image) => {
-      if (!trusted(event) || !['camera', 'screen'].includes(kind) || image !== null && (typeof image !== 'string' || image.length > 131_095)) return false;
+      if (!trusted(event) || !['camera', 'screen', 'screen-audio'].includes(kind) || image !== null && (typeof image !== 'string' || image.length > 131_095)) return false;
+      if (kind === 'screen-audio' && (typeof image !== 'string' || image.length !== 2560)) return false;
       return roomClient.sendMedia(kind, image);
     });
     ipcMain.on('coringa:screen-state', (event, sharing) => {
@@ -300,7 +334,7 @@ else {
   app.on('before-quit', () => {
     quitting = true;
     if (blocker !== undefined) powerSaveBlocker.stop(blocker);
-    roomClient?.logout(); tunnel?.stop(); service?.server.close(); sharedServer?.close();
+    roomClient?.leave(); tunnel?.stop(); service?.server.close(); sharedServer?.close();
   });
   app.on('will-quit', () => { if (tray && !tray.isDestroyed()) tray.destroy(); });
   app.on('window-all-closed', () => {});

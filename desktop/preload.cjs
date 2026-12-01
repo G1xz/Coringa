@@ -5,6 +5,7 @@ contextBridge.exposeInMainWorld('coringaDesktop', {
   onCommand: callback => ipcRenderer.on('coringa:command', (_event, command) => callback(command)),
   roomConnect: value => ipcRenderer.invoke('coringa:room-connect', value),
   teamConnect: value => ipcRenderer.invoke('coringa:team-connect', value),
+  teamResume: () => ipcRenderer.invoke('coringa:team-resume'),
   teamAccount: value => ipcRenderer.invoke('coringa:team-account', value),
   teamServers: value => ipcRenderer.invoke('coringa:team-servers', value),
   teamJoin: code => ipcRenderer.invoke('coringa:team-join', code),

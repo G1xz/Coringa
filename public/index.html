@@ -70,6 +70,11 @@
       <section class="panel media-panel" aria-labelledby="cameras-title">
         <div class="panel-heading"><h2 id="cameras-title">Câmeras e telas</h2><button id="share-screen" class="icon-button" disabled>Compartilhar tela</button></div>
         <p id="camera-message" class="settings-note" role="status">Entre em um canal para ver as câmeras dos participantes.</p>
+        <div id="screen-audio-options" class="coringa-form" hidden>
+          <label class="check-option" title="Inclui o som de outros aplicativos abertos no Windows."><input id="send-screen-audio" type="checkbox" checked> Compartilhar som do Windows</label>
+          <label class="check-option"><input id="hear-screen-audio" type="checkbox" checked> Ouvir telas compartilhadas</label>
+        </div>
+        <p id="screen-audio-status" class="settings-note" role="status"></p>
         <div id="screen-grid" hidden></div>
         <div id="camera-empty" class="media-empty">
           <span class="camera-symbol" aria-hidden="true"></span>
@@ -115,10 +120,12 @@
       <div class="workspace clips-grid app-view" id="clipes" hidden>
       <section class="panel clips-panel" aria-labelledby="clips-title">
         <h2 id="clips-title">Captura</h2>
-        <p class="settings-note">Clipes dos últimos 30 segundos da janela selecionada, sem áudio.</p>
+        <p class="settings-note">Salve os últimos segundos da janela ou tela selecionada.</p>
         <div class="coringa-form">
           <label>Resolução <select id="clip-size"><option value="720">Até 720p</option><option value="1080" selected>Até 1080p</option><option value="1440">Até 1440p</option></select></label>
           <label>Quadros por segundo <select id="clip-fps"><option value="30">30 FPS</option><option value="60">60 FPS</option></select></label>
+          <label>Duração (segundos) <input id="clip-duration" type="number" min="5" max="180" step="1" value="30"></label>
+          <label class="check-option" title="Inclui o som de outros aplicativos abertos no Windows."><input id="clip-audio" type="checkbox" checked> Gravar som do Windows</label>
           <button id="clip-start" class="icon-button" disabled>Iniciar captura privada</button>
           <button id="clip-save" class="icon-button" disabled>Clipar no Drive</button>
           <button id="clip-local" class="text-button" disabled>Salvar no PC</button>
@@ -126,6 +133,7 @@
         <video id="clip-preview" muted playsinline hidden></video>
         <p id="clip-destination" class="settings-note"></p>
         <p id="clip-status" role="status" class="settings-note">Abra no Coringa para Windows para capturar.</p>
+        <p id="clip-audio-status" class="settings-note" role="status"></p>
       </section>
       <section class="panel library-panel" aria-labelledby="library-title">
         <div class="panel-heading"><h2 id="library-title">Meus clipes</h2><button id="clip-choose" type="button" class="text-button" disabled>Abrir arquivo…</button></div>
@@ -150,6 +158,6 @@
       </section>
       </div>
     </main>
-    <footer><span>Coringa 0.13.1</span><p id="update-status" role="status"></p></footer>
+    <footer><span>Coringa 0.14.0</span><p id="update-status" role="status"></p></footer>
   </div>
 </body></html>

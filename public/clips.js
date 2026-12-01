@@ -1,7 +1,7 @@
-import { BufferTarget, EncodedPacket, EncodedVideoPacketSource, Output, WebMOutputFormat } from '/vendor/mediabunny.mjs';
+import { BufferTarget, EncodedAudioPacketSource, EncodedPacket, EncodedVideoPacketSource, Output, WebMOutputFormat } from '/vendor/mediabunny.mjs';
+import { AUDIO_RATE, captureAudio } from '/audio.js';
 
 const $ = id => document.getElementById(id);
-const WINDOW_SECONDS = 30;
 const BUFFER_LIMIT = 48 * 1024 * 1024;
 const clipStatus = message => { $('clip-status').textContent = message; };
 const cleanError = error => error.message.replace(/^Error invoking remote method [\s\S]*?Error: /, '');
@@ -12,14 +12,15 @@ export function setupClips() {
   const video = $('clip-preview');
   const player = $('clip-player');
   let stream, encoder, timer, starting = false, saving = false, cloud = false, teamActive = false;
+  let audioEncoder, stopAudio, audioConfig, audioPackets = [], windowSeconds = 30;
   let packets = [], bytes = 0, pendingClip, cursor, libraryGeneration = 0, accountGeneration = 0;
   let playbackGeneration = 0, playingSource, playbackUrl;
   const dateLabel = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
   function ui() {
     $('clip-start').disabled = starting;
     $('clip-start').textContent = stream ? 'Parar captura privada' : 'Iniciar captura privada';
-    for (const id of ['clip-size', 'clip-fps']) $(id).disabled = starting || !!stream;
-    const ready = !!pendingClip || packets.length >= 2;
+    for (const id of ['clip-size', 'clip-fps', 'clip-duration', 'clip-audio']) $(id).disabled = starting || !!stream;
+    const ready = !starting && (!!pendingClip || packets.length >= 2);
     $('clip-save').disabled = !cloud || !ready || saving;
     $('clip-local').disabled = !ready || saving;
     $('clip-destination').textContent = cloud ? 'Google Drive conectado. Seus envios aparecem em Meus clipes.' :
@@ -30,6 +31,13 @@ export function setupClips() {
     clearInterval(timer);
     stream?.getTracks().forEach(track => track.stop());
     stream = undefined;
+    stopAudio?.();
+    stopAudio = undefined;
+    if (audioEncoder?.state !== 'closed') audioEncoder?.close();
+    audioEncoder = undefined;
+    audioPackets = [];
+    audioConfig = undefined;
+    $('clip-audio-status').textContent = '';
     if (encoder?.state !== 'closed') encoder?.close();
     encoder = undefined;
     video.srcObject = null; video.hidden = true;
@@ -42,15 +50,46 @@ export function setupClips() {
     packets.push({ packet, metadata });
     bytes += packet.data.length;
     let remove = 0;
-    while (remove < packets.length - 1 && (packet.timestamp - packets[remove].packet.timestamp > WINDOW_SECONDS || bytes > BUFFER_LIMIT)) {
+    while (remove < packets.length - 1 && (packet.timestamp - packets[remove].packet.timestamp > windowSeconds || bytes > BUFFER_LIMIT)) {
       bytes -= packets[remove++].packet.data.length;
     }
     if (remove) {
       while (remove < packets.length && packets[remove].packet.type !== 'key') bytes -= packets[remove++].packet.data.length;
       packets.splice(0, remove);
+      while (audioPackets.length && audioPackets[0].timestamp < (packets[0]?.packet.timestamp ?? packet.timestamp)) audioPackets.shift();
     }
     // A new key frame supplies its own decoder configuration.
     if (packets.length === 1 || packets.length === 2) ui();
+  }
+  async function startAudio(captured, base) {
+    if (!captured.getAudioTracks().length || !globalThis.AudioEncoder) return false;
+    const config = { codec: 'opus', sampleRate: AUDIO_RATE, numberOfChannels: 1, bitrate: 96_000 };
+    if (!(await AudioEncoder.isConfigSupported(config)).supported || stream !== captured) return false;
+    let timestamp;
+    const codec = new AudioEncoder({
+      output(chunk, metadata) {
+        audioConfig = metadata?.decoderConfig ?? audioConfig;
+        audioPackets.push(EncodedPacket.fromEncodedChunk(chunk));
+        while (audioPackets.length && audioPackets.at(-1).timestamp - audioPackets[0].timestamp > windowSeconds + 1) audioPackets.shift();
+      },
+      error() { $('clip-audio-status').textContent = 'O áudio foi interrompido durante a captura.'; },
+    });
+    codec.configure(config);
+    audioEncoder = codec;
+    const dispose = await captureAudio(captured, samples => {
+      if (stream !== captured || codec.state !== 'configured') return;
+      const duration = samples.length * 1_000_000 / AUDIO_RATE;
+      timestamp ??= Math.max(0, (performance.now() - base) * 1000 - duration);
+      const start = Math.round(timestamp);
+      timestamp += duration;
+      if (codec.encodeQueueSize > 10) return;
+      const data = new AudioData({ format: 'f32-planar', sampleRate: AUDIO_RATE, numberOfFrames: samples.length,
+        numberOfChannels: 1, timestamp: start, data: samples });
+      try { codec.encode(data); } finally { data.close(); }
+    });
+    if (stream !== captured) { dispose?.(); return false; }
+    stopAudio = dispose;
+    return !!dispose;
   }
   async function start() {
     if (stream) { stop(); clipStatus('Captura privada encerrada.'); return; }
@@ -60,7 +99,13 @@ export function setupClips() {
       if (!globalThis.VideoEncoder) throw new Error('Este computador não oferece o codificador de vídeo necessário.');
       const fps = Number($('clip-fps').value);
       const heightLimit = Number($('clip-size').value);
-      stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: fps, max: fps } }, audio: false });
+      windowSeconds = Number($('clip-duration').value);
+      if (!Number.isInteger(windowSeconds) || windowSeconds < 5 || windowSeconds > 180) throw new Error('Escolha uma duração de 5 a 180 segundos.');
+      const withAudio = $('clip-audio').checked;
+      $('clip-audio-status').textContent = '';
+      stream = await navigator.mediaDevices.getDisplayMedia({
+        video: { frameRate: { ideal: fps, max: fps } }, audio: withAudio ? { restrictOwnAudio: true } : false,
+      });
       const track = stream.getVideoTracks()[0];
       track.addEventListener('ended', () => { stop(); clipStatus('A janela de captura foi fechada.'); }, { once: true });
       video.srcObject = stream; video.hidden = false;
@@ -70,7 +115,8 @@ export function setupClips() {
       const width = Math.max(2, Math.floor(video.videoWidth * scale / 2) * 2);
       const height = Math.max(2, Math.floor(video.videoHeight * scale / 2) * 2);
       const config = { codec: 'vp8', width, height, framerate: fps,
-        bitrate: Math.round(5_000_000 * (height / 1080) * (fps / 30)), latencyMode: 'realtime', hardwareAcceleration: 'no-preference' };
+        bitrate: Math.round(Math.min(5_000_000 * (height / 1080) * (fps / 30), BUFFER_LIMIT * 8 * .85 / windowSeconds - 96_000)),
+        latencyMode: 'realtime', hardwareAcceleration: 'no-preference' };
       if (!(await VideoEncoder.isConfigSupported(config)).supported) throw new Error('Esta combinação de resolução e FPS não é suportada neste PC.');
       if (!stream) return;
       const surface = new OffscreenCanvas(width, height);
@@ -100,7 +146,12 @@ export function setupClips() {
         } catch { stop(); clipStatus('A janela selecionada parou de fornecer imagens.'); }
       }, Math.floor(500 / fps));
       desktop.clipState(true);
-      clipStatus(`Captura privada ativa · ${width}×${height} · alvo de ${fps} FPS`);
+      clipStatus(`Captura privada ativa · até ${windowSeconds}s · ${width}×${height} · alvo de ${fps} FPS`);
+      if (withAudio) {
+        const captured = stream;
+        const started = await startAudio(captured, base).catch(() => false);
+        if (stream === captured) $('clip-audio-status').textContent = started ? 'Gravando o som do Windows.' : 'O áudio do Windows ficou indisponível. O clipe continuará com vídeo.';
+      }
     } catch (error) {
       stop();
       clipStatus(error.name === 'NotAllowedError' || error.name === 'AbortError' ? 'Seleção cancelada.' : cleanError(error));
@@ -118,9 +169,26 @@ export function setupClips() {
         const output = new Output({ format: new WebMOutputFormat(), target });
         const source = new EncodedVideoPacketSource('vp8');
         output.addVideoTrack(source);
-        await output.start();
         const first = snapshot[0].packet.timestamp;
-        for (const { packet, metadata } of snapshot) await source.add(packet.clone({ timestamp: packet.timestamp - first }), metadata);
+        const last = snapshot.at(-1).packet;
+        const sounds = audioConfig ? audioPackets.filter(packet => packet.timestamp >= first &&
+          packet.timestamp + packet.duration <= last.timestamp + last.duration) : [];
+        const sound = sounds.length ? new EncodedAudioPacketSource('opus') : null;
+        const soundConfig = audioConfig;
+        if (sound) output.addAudioTrack(sound);
+        await output.start();
+        let nextSound = 0;
+        for (const { packet, metadata } of snapshot) {
+          while (nextSound < sounds.length && sounds[nextSound].timestamp < packet.timestamp) {
+            const audio = sounds[nextSound++];
+            await sound.add(audio.clone({ timestamp: audio.timestamp - first }), nextSound === 1 ? { decoderConfig: soundConfig } : undefined);
+          }
+          await source.add(packet.clone({ timestamp: packet.timestamp - first }), metadata);
+        }
+        while (nextSound < sounds.length) {
+          const audio = sounds[nextSound++];
+          await sound.add(audio.clone({ timestamp: audio.timestamp - first }), nextSound === 1 ? { decoderConfig: soundConfig } : undefined);
+        }
         await output.finalize();
         if (generation !== accountGeneration) return;
         pendingClip = target.buffer;

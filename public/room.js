@@ -1,10 +1,12 @@
 import { createInvite, parseInvite } from '/invite.mjs';
+import { captureAudio, packAudio, screenAudioPlayer } from '/audio.js';
 const $ = id => document.getElementById(id);
 export function setupRoom({ getName, prepareName, isRunning, getCamera }) {
   const bridge = window.coringaDesktop;
   let connected = false, busy = false, total = 0, syncing = false, videoBusy = false, wasSharing = false, roomGeneration = 0;
   let round = 0, memberId, canReset = false, resetting = false;
-  let liveMedia = false, screenStream, choosingScreen = false;
+  let liveMedia = false, screenStream, choosingScreen = false, screenAudio = false, stopScreenAudio;
+  const audioPlayer = screenAudioPlayer();
   let team = false, directory = false, administrator = false, currentChannel = '';
   let serverList = [], refreshing = false, directoryRevision = 0, canCreateServer = false;
   let members = [];
@@ -47,6 +49,8 @@ export function setupRoom({ getName, prepareName, isRunning, getCamera }) {
     if (!connected || !canReset) $('reset-room-confirm').hidden = true;
     $('share-screen').disabled = !connected || !liveMedia || choosingScreen;
     $('share-screen').textContent = screenStream ? 'Parar de compartilhar tela' : 'Compartilhar tela';
+    $('screen-audio-options').hidden = !connected || !screenAudio;
+    $('send-screen-audio').disabled = choosingScreen || !!screenStream;
   };
   function renderScoreboard(snapshot) {
     const nextRound = snapshot.round ?? 0;
@@ -115,8 +119,9 @@ export function setupRoom({ getName, prepareName, isRunning, getCamera }) {
       connected = true; total = result.count || 0; roomGeneration++; $('room-code').value = result.code;
       round = result.round ?? 0; memberId = result.id; canReset = result.canReset;
       liveMedia = result.liveMedia;
+      screenAudio = result.screenAudio;
       if (liveMedia) bridge.openMedia();
-      $('camera-message').textContent = liveMedia ? 'Câmeras e telas ao vivo · sem áudio' : 'Para compartilhar tela, o anfitrião precisa atualizar o Coringa.';
+      $('camera-message').textContent = liveMedia ? 'Câmeras e telas ao vivo' : 'Para compartilhar tela, o anfitrião precisa atualizar o Coringa.';
       $('room-invite').value = createInvite({ server: $('room-server').value, code: result.code });
       $('room-message').textContent = 'Lobby pronto. Clique em Copiar convite e mande para a turma.';
       await sync();
@@ -175,14 +180,16 @@ export function setupRoom({ getName, prepareName, isRunning, getCamera }) {
     memberId = result.id;
     canReset = result.canReset;
     liveMedia = result.liveMedia;
+    screenAudio = result.screenAudio;
     $('room-channel-title').textContent = title;
     $('room-ranking').replaceChildren();
-    $('camera-message').textContent = 'Câmeras e telas ao vivo · sem áudio';
+    $('camera-message').textContent = 'Câmeras e telas ao vivo';
     if (liveMedia) bridge.openMedia();
   }
   async function joinChannel(server) {
     if (busy || currentChannel === server.code) return;
     busy = true; lock();
+    if ($('hear-screen-audio').checked) audioPlayer.enable();
     $('team-directory-status').textContent = 'Entrando no canal…';
     try {
       const result = await bridge.teamJoin(server.code);
@@ -207,28 +214,42 @@ export function setupRoom({ getName, prepareName, isRunning, getCamera }) {
     } catch (error) { $('team-directory-status').textContent = error.message.replace(/^Error invoking remote method [\s\S]*?Error: /, ''); }
     finally { busy = false; lock(); }
   });
+  async function enterTeam(result) {
+    $('name').value = result.name;
+    prepareName();
+    $('room-invite').value = ''; $('room-code').value = '';
+    $('guest-rooms').open = false;
+    $('room-message').textContent = result.sessionWarning ?? '';
+    directory = result.directory;
+    administrator = result.admin ?? result.canReset;
+    teamState(true, result.cloudClips);
+    if (directory) await refreshServers();
+    else {
+      enterChannel(result, 'Equipe / # Geral');
+      await sync();
+    }
+  }
   $('team-login').addEventListener('submit', async event => {
     event.preventDefault();
     if (!bridge || team || connected || busy) return;
     busy = true; lock();
     try {
       const result = await bridge.teamConnect({ server: $('team-server').value, user: $('team-user').value.trim().toLowerCase(), password: $('team-password').value });
-      $('name').value = result.name;
-      prepareName();
-      $('room-invite').value = ''; $('room-code').value = '';
-      $('guest-rooms').open = false;
-      $('room-message').textContent = '';
-      directory = result.directory;
-      administrator = result.admin ?? result.canReset;
-      teamState(true, result.cloudClips);
-      if (directory) await refreshServers();
-      else {
-        enterChannel(result, 'Equipe / # Geral');
-        await sync();
-      }
+      await enterTeam(result);
     } catch (error) { $('room-message').textContent = error.message.replace(/^Error invoking remote method [\s\S]*?Error: /, ''); }
     finally { $('team-password').value = ''; busy = false; lock(); }
   });
+  async function restoreTeam() {
+    if (!bridge || busy || team || connected) return;
+    busy = true; lock();
+    try {
+      const result = await bridge.teamResume();
+      if (result) await enterTeam(result);
+    } catch (error) {
+      $('room-message').textContent = error.message.replace(/^Error invoking remote method [\s\S]*?Error: /, '');
+      if (error.message.includes('Sem conexão para recuperar')) setTimeout(restoreTeam, 15000);
+    } finally { busy = false; lock(); }
+  }
   $('team-provision').addEventListener('submit', async event => {
     event.preventDefault();
     const button = event.currentTarget.querySelector('button');
@@ -316,8 +337,18 @@ export function setupRoom({ getName, prepareName, isRunning, getCamera }) {
   setInterval(sync, 2500);
   setInterval(() => { if (!busy) refreshServers(); }, 8000);
   lock();
+  restoreTeam();
+  window.addEventListener('online', restoreTeam);
+  $('hear-screen-audio').addEventListener('change', event => {
+    if (event.target.checked) audioPlayer.enable();
+    else audioPlayer.clear();
+  });
+  $('servidores').addEventListener('pointerdown', () => {
+    if ($('hear-screen-audio').checked) audioPlayer.enable();
+  });
   function clearLiveMedia() {
     stopScreen();
+    audioPlayer.clear();
     liveFrames.clear();
     members = [];
     renderLiveMedia();
@@ -325,6 +356,9 @@ export function setupRoom({ getName, prepareName, isRunning, getCamera }) {
   }
   function stopScreen() {
     if (!screenStream) return;
+    $('screen-audio-status').textContent = '';
+    stopScreenAudio?.();
+    stopScreenAudio = undefined;
     for (const track of screenStream.getTracks()) track.stop();
     screenStream = undefined;
     screenVideo.srcObject = null;
@@ -341,7 +375,10 @@ export function setupRoom({ getName, prepareName, isRunning, getCamera }) {
     choosingScreen = true;
     lock();
     try {
-      const stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 12 }, audio: false });
+      const withAudio = screenAudio && $('send-screen-audio').checked;
+      const stream = await navigator.mediaDevices.getDisplayMedia({
+        video: { frameRate: 12 }, audio: withAudio ? { restrictOwnAudio: true } : false,
+      });
       if (!connected || generation !== roomGeneration) {
         for (const track of stream.getTracks()) track.stop();
         return;
@@ -350,6 +387,23 @@ export function setupRoom({ getName, prepareName, isRunning, getCamera }) {
       screenVideo.srcObject = stream;
       stream.getVideoTracks()[0].addEventListener('ended', stopScreen, { once: true });
       await screenVideo.play();
+      if (withAudio && screenStream === stream) {
+        try {
+          let pending = false;
+          const dispose = await captureAudio(stream, samples => {
+            if (pending || screenStream !== stream) return;
+            pending = true;
+            bridge.sendMedia('screen-audio', packAudio(samples)).catch(() => {}).finally(() => { pending = false; });
+          });
+          if (screenStream !== stream) dispose?.();
+          else {
+            stopScreenAudio = dispose;
+            $('screen-audio-status').textContent = dispose ? 'Enviando o som do Windows.' : 'O Windows não forneceu áudio nesta captura.';
+          }
+        } catch {
+          if (screenStream === stream) $('screen-audio-status').textContent = 'A tela está ao vivo. O áudio não pôde ser iniciado.';
+        }
+      }
       if (screenStream === stream) bridge.screenState(true);
     } catch (error) {
       stopScreen();
@@ -390,6 +444,7 @@ export function setupRoom({ getName, prepareName, isRunning, getCamera }) {
     $('camera-empty').hidden = visible.length > 0 || present.size > 0;
   }
   function receiveFrame({ id, kind, image }) {
+    if (kind === 'screen' && image === null) audioPlayer.clear(id);
     const key = id + ':' + kind;
     if (image === null) liveFrames.delete(key);
     else liveFrames.set(key, { image, at: performance.now() });
@@ -399,6 +454,10 @@ export function setupRoom({ getName, prepareName, isRunning, getCamera }) {
     if (!connected || !liveMedia) return;
     try {
       const frame = JSON.parse(data);
+      if (frame.kind === 'screen-audio' && /^[a-f0-9]{24}$/.test(frame.id) && $('hear-screen-audio').checked) {
+        audioPlayer.play(frame.id, frame.samples);
+        return;
+      }
       if (/^[a-f0-9]{24}$/.test(frame.id) && ['camera', 'screen'].includes(frame.kind) &&
           (frame.image === null || typeof frame.image === 'string' && frame.image.startsWith('data:image/jpeg;base64,'))) receiveFrame(frame);
     } catch {}
@@ -406,6 +465,7 @@ export function setupRoom({ getName, prepareName, isRunning, getCamera }) {
   bridge?.onMediaClosed(() => {
     if (!connected || !liveMedia) return;
     liveFrames.clear();
+    audioPlayer.clear();
     renderLiveMedia();
     $('camera-message').textContent = 'Reconectando câmeras e telas…';
     setTimeout(() => { if (connected && liveMedia) bridge.openMedia(); }, 1500);
@@ -448,7 +508,7 @@ export function setupRoom({ getName, prepareName, isRunning, getCamera }) {
         if (image.length > limit) image = surface.toDataURL('image/jpeg', .25);
         if (image.length <= limit && await bridge.sendMedia(kind, image) && generation === roomGeneration && source() === video) {
           receiveFrame({ id: memberId, kind, image });
-          $('camera-message').textContent = 'Câmeras e telas ao vivo · sem áudio';
+          $('camera-message').textContent = 'Câmeras e telas ao vivo';
         }
       } catch {} finally { pending = false; }
     }, interval);

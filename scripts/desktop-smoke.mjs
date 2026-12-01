@@ -40,18 +40,40 @@ try {
   await page.waitForLoadState('load');
   const errors = []; page.on('pageerror', error => errors.push(error.message));
   await page.addInitScript(() => {
+    const startAudio = AudioBufferSourceNode.prototype.start;
+    AudioBufferSourceNode.prototype.start = function (...args) {
+      if (this.buffer?.length === 960 && this.buffer.getChannelData(0).some(value => Math.abs(value) > .1)) {
+        window.receivedScreenAudio = true;
+      }
+      return startAudio.apply(this, args);
+    };
     const original = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
     window.testStreams = [];
     navigator.mediaDevices.getDisplayMedia = async options => {
-      if (options.audio !== false) throw new Error('A tela deve ser compartilhada sem áudio');
       const canvas = document.createElement('canvas');
       canvas.width = 640; canvas.height = 360;
       const context = canvas.getContext('2d');
       context.fillRect(0, 0, 640, 360);
       const fps = options.video?.frameRate?.ideal || 12;
       const stream = canvas.captureStream(fps);
+      if (options.audio) {
+        const audio = new AudioContext();
+        const tone = audio.createOscillator();
+        const output = audio.createMediaStreamDestination();
+        tone.frequency.value = 440;
+        tone.connect(output);
+        tone.start();
+        stream.addTrack(output.stream.getAudioTracks()[0]);
+        const tracks = window.testAudioTracks ??= [];
+        tracks.push({ audio, tone, video: stream.getVideoTracks()[0] });
+      }
       const drawing = setInterval(() => {
-        if (stream.getVideoTracks()[0].readyState === 'ended') { clearInterval(drawing); return; }
+        if (stream.getVideoTracks()[0].readyState === 'ended') {
+          clearInterval(drawing);
+          const captured = window.testAudioTracks?.find(item => item.video === stream.getVideoTracks()[0]);
+          if (captured) captured.audio.close();
+          return;
+        }
         context.fillStyle = context.fillStyle === '#000000' ? '#ffffff' : '#000000';
         context.fillRect(0, 0, 640, 360);
       }, Math.round(1000 / fps));
@@ -71,12 +93,15 @@ try {
   await page.locator('.nav-clips').click();
   assert.equal(new URL(page.url()).hash, '#clipes');
   await page.locator('#clip-fps').selectOption('60');
+  await page.locator('#clip-duration').fill('5');
   await page.locator('#clip-start').click();
   await page.waitForFunction(() => document.querySelector('#clip-status').textContent.includes('alvo de 60 FPS'));
+  assert.match(await page.locator('#clip-status').textContent(), /até 5s/);
+  await page.waitForFunction(() => document.querySelector('#clip-audio-status').textContent.includes('Gravando'));
   await page.waitForFunction(() => !document.querySelector('#clip-local').disabled);
   const captureTime = await page.locator('#clip-preview').evaluate(video => video.currentTime);
   await page.locator('.nav-rooms').click();
-  await page.waitForFunction(time => document.querySelector('#clip-preview').currentTime > time + .5, captureTime);
+  await page.waitForFunction(time => document.querySelector('#clip-preview').currentTime > time + 6, captureTime);
   await page.locator('.nav-clips').click();
   assert.equal(await page.locator('#clip-save').isDisabled(), true);
   assert.match(await page.locator('#clip-destination').textContent(), /entre com sua conta/);
@@ -87,6 +112,16 @@ try {
   assert.equal(clip.readUInt32BE(), 0x1a45dfa3);
   await page.locator('#clip-local-list').getByRole('button', { name: 'Assistir' }).click();
   await page.waitForFunction(() => document.querySelector('#clip-player').videoWidth === 640);
+  const duration = await page.locator('#clip-player').evaluate(video => video.duration);
+  assert.ok(duration >= 3 && duration <= 5.2, 'Duração real esperada entre 3 e 5,2s, recebido ' + duration);
+  assert.ok(await page.evaluate(async data => {
+    const bytes = Uint8Array.from(atob(data), character => character.charCodeAt(0));
+    const context = new AudioContext();
+    try {
+      const audio = await context.decodeAudioData(bytes.buffer);
+      return audio.getChannelData(0).some(value => Math.abs(value) > .1);
+    } finally { await context.close(); }
+  }, clip.toString('base64')), 'O WebM precisa conter o tom de teste.');
   await page.getByRole('button', { name: 'Fechar vídeo' }).click();
   await page.locator('#clip-start').click();
   assert.equal(await page.evaluate(() => window.testScreen.getVideoTracks()[0].readyState), 'ended');
@@ -129,12 +164,17 @@ try {
   await page.waitForFunction(() => document.querySelector('#screen-grid img')?.naturalWidth === 640);
   await page.waitForTimeout(1200);
   assert.ok(mediaFrames.some(frame => frame.kind === 'screen' && frame.image));
+  assert.ok(mediaFrames.some(frame => frame.kind === 'screen-audio' && frame.samples !== 'A'.repeat(2560)), 'O outro membro precisa receber áudio não silencioso.');
   assert.ok(mediaFrames.filter(frame => frame.kind === 'camera' && frame.image).length >= 5);
   await page.locator('#share-screen').click();
   await page.waitForFunction(() => document.querySelector('#screen-grid').hidden);
   assert.equal(await page.evaluate(() => window.testScreen.getVideoTracks()[0].readyState), 'ended');
   await page.waitForTimeout(350);
   assert.equal(mediaFrames.filter(frame => frame.kind === 'screen').at(-1)?.image, null);
+  await peer.sendMedia('screen', sampleImage);
+  await peer.sendMedia('screen-audio', Buffer.alloc(1920, 32).toString('base64'));
+  await page.waitForFunction(() => window.receivedScreenAudio === true);
+  await peer.sendMedia('screen', null);
   assert.equal((await peer.sync(7, true)).members.length, 2);
   if (process.env.SCREENSHOT) await page.screenshot({ path: process.env.SCREENSHOT, fullPage: true });
   const beforeHide = Number(await page.locator('#count').textContent());

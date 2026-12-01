@@ -7,6 +7,7 @@ const routes = new Map([
   ['/', './public/index.html'], ['/style.css', './public/style.css'],
   ['/app.js', './public/app.js'], ['/vision.js', './public/vision.js'],
   ['/room.js', './public/room.js'],
+  ['/audio.js', './public/audio.js'], ['/audio-tap.js', './public/audio-tap.js'],
   ['/clips.js', './public/clips.js'],
   ['/vendor/mediabunny.mjs', './node_modules/mediabunny/dist/bundles/mediabunny.min.mjs'],
   ['/invite.mjs', './lib/invite.mjs'],

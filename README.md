@@ -1,6 +1,6 @@
 # Coringa · câmera
 
-Conta expressões de riso pela webcam, incluindo sorrisos discretos. **Não captura áudio nem solicita microfone.** Usa MediaPipe Face Landmarker localmente, com lobby, apelidos editáveis e prévias das câmeras dos participantes.
+Conta expressões de riso pela webcam, incluindo sorrisos discretos, sem solicitar microfone. O compartilhamento de tela e a captura de clipes no Windows podem incluir o som do sistema. Usa MediaPipe Face Landmarker localmente, com lobby, apelidos editáveis e prévias das câmeras dos participantes.
 
 ## Iniciar
 
@@ -45,7 +45,9 @@ O setup baixa o modelo facial (~3,8 MB) e o conector de lobby para Windows (~56 
 
 Em **Call**, entre com seu usuário e senha. O administrador cadastra contas em **Gerenciar contas**. Em instalações com vários servidores, qualquer conta pode criar um servidor e seu primeiro canal. Cada canal tem seu próprio placar e transmissão, e quem criou o servidor pode zerar o placar do canal. Para uma equipe com servidor único, defina `CORINGA_PRIMARY_SERVER` com o código de um servidor existente. A lista da equipe passa a oferecer só o canal desse servidor.
 
-Em **Meus clipes**, escolha a resolução e 30 ou 60 FPS, depois selecione a janela do jogo. **Clipar no Drive** envia até os últimos 30 segundos disponíveis como vídeo WebM sem áudio quando você está conectado à equipe com o Drive ativo. **Salvar no PC** grava na pasta **Vídeos / Coringa**. A biblioteca reproduz os clipes do Drive e do PC dentro do app. Use **Abrir arquivo…** para assistir a um vídeo WebM ou MP4 salvo em outro lugar. A resolução e o FPS são alvos, limitados pela fonte e pelo computador.
+O Coringa guarda a sessão da equipe em armazenamento criptografado do Windows. **Sair da conta** encerra essa sessão. Fechar o app ou reiniciar o computador só sai da call.
+
+Em **Meus clipes**, escolha a duração entre 5 e 180 segundos, a resolução, 30 ou 60 FPS e se deseja gravar o som do Windows. Depois selecione a janela ou tela do jogo. **Clipar no Drive** envia o vídeo WebM quando você está conectado à equipe com o Drive ativo. **Salvar no PC** grava na pasta **Vídeos / Coringa**. A biblioteca reproduz os clipes do Drive e do PC dentro do app. Use **Abrir arquivo…** para assistir a um vídeo WebM ou MP4 salvo em outro lugar. A resolução e o FPS são alvos limitados pela fonte e pelo computador. A taxa de bits se ajusta à duração escolhida para limitar o tamanho do clipe.
 
 Com o Drive conectado, a biblioteca mostra os clipes do próprio usuário e, para o administrador, os clipes encaminhados para divulgação. A API confere a propriedade antes de baixar ou encaminhar um arquivo. O proprietário da conta Google conserva acesso aos arquivos diretamente pelo Drive. Use uma conta/pasta privada para não expor material inédito por permissões do Google.
 
@@ -72,7 +74,7 @@ A implementação inicia o servidor de lobby em loopback e o expõe temporariame
 
 A grade **As câmeras da call** mostra uma prévia de cada participante, com seu apelido. A opção **Compartilhar minha câmera no lobby** controla o envio da própria imagem; ela está visível antes de iniciar e pode ser desligada a qualquer momento. Ao pausar a contagem, desligar o compartilhamento ou sair, a imagem deixa de ser exibida aos outros. É necessário usar esta versão tanto no anfitrião quanto nos participantes.
 
-As câmeras enviam prévias de 320×240 por WebSocket, com até 10 quadros por segundo conforme a conexão. Em **Compartilhar tela**, escolha um monitor ou uma janela. A tela é enviada com largura de até 960 pixels e até 5 quadros por segundo. Para interromper, use o mesmo botão ou o menu da bandeja. A transmissão é sem áudio e somente para membros autenticados do lobby. O servidor mantém a última imagem de cada fonte em memória, sem gravar arquivos. Para usar o novo fluxo, atualize o anfitrião e os participantes e crie outro lobby.
+As câmeras enviam prévias de 320×240 por WebSocket, com até 10 quadros por segundo conforme a conexão. Em **Compartilhar tela**, escolha um monitor ou janela. **Compartilhar som do Windows** inclui o áudio do sistema, inclusive de outros aplicativos. Quem estiver na call pode usar **Ouvir telas compartilhadas** para silenciar a reprodução. O servidor retransmite o áudio para os membros do mesmo canal e mantém a última imagem de cada fonte em memória.
 
 O conector incluído é `cloudflared` **2026.11.2**, obtido do [release oficial](https://github.com/cloudflare/cloudflared/releases/tag/2026.11.2), SHA-256 `555b46c85582461d189cac30d14ad05480d612613801be9f110b8ce08c5b2113`. Sua licença acompanha o pacote em `resources/CLOUDFLARED-LICENSE`. Ele só inicia ao criar lobby online e é encerrado junto com o aplicativo. Não se instala como serviço do Windows. Se o DNS local ainda não conhece um domínio novo de lobby, as requisições do app podem consultar os resolvers públicos da Cloudflare para esse domínio, mantendo a validação TLS e sem mudar o DNS do sistema.
 
