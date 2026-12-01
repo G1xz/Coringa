@@ -1,6 +1,6 @@
 # Coringa · câmera
 
-Conta expressões de riso pela webcam, incluindo sorrisos discretos, sem solicitar microfone. O compartilhamento de tela e a captura de clipes no Windows podem incluir o som do sistema. Usa MediaPipe Face Landmarker localmente, com lobby, apelidos editáveis e prévias das câmeras dos participantes.
+Conta expressões de riso pela webcam, incluindo sorrisos discretos. No Windows, o compartilhamento de tela e os clipes podem incluir o som do sistema e o microfone, escolhidos separadamente. A contagem usa o MediaPipe Face Landmarker localmente.
 
 ## Iniciar
 
@@ -46,6 +46,8 @@ O setup baixa o modelo facial (~3,8 MB) e o conector de lobby para Windows (~56 
 Em **Call**, entre com seu usuário e senha. O administrador cadastra contas em **Gerenciar contas**. Em instalações com vários servidores, qualquer conta pode criar um servidor e seu primeiro canal. Cada canal tem seu próprio placar e transmissão, e quem criou o servidor pode zerar o placar do canal. Para uma equipe com servidor único, defina `CORINGA_PRIMARY_SERVER` com o código de um servidor existente. A lista da equipe passa a oferecer só o canal desse servidor.
 
 O Coringa guarda a sessão da equipe em armazenamento criptografado do Windows. **Sair da conta** encerra essa sessão. Fechar o app ou reiniciar o computador só sai da call.
+
+Marque **Gravar meu microfone** antes de iniciar a captura de um clipe ou **Compartilhar meu microfone** antes de transmitir a tela. O Coringa usa a entrada padrão do Windows e libera o microfone ao parar a captura. Você pode incluir a voz com ou sem o som do Windows.
 
 Em **Meus clipes**, escolha a duração entre 5 e 180 segundos, a resolução, 30 ou 60 FPS e se deseja gravar o som do Windows. Depois selecione a janela ou tela do jogo. **Clipar no Drive** envia o vídeo WebM quando você está conectado à equipe com o Drive ativo. **Salvar no PC** grava na pasta **Vídeos / Coringa**. A biblioteca reproduz os clipes do Drive e do PC dentro do app. Use **Abrir arquivo…** para assistir a um vídeo WebM ou MP4 salvo em outro lugar. A resolução e o FPS são alvos limitados pela fonte e pelo computador. A taxa de bits se ajusta à duração escolhida para limitar o tamanho do clipe.
 

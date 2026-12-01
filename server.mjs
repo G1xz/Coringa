@@ -1,7 +1,7 @@
 import http from 'node:http';
 import { readFile, readdir, access } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
-export async function startLocalServer({ port = Number(process.env.PORT || 3000) } = {}) {
+export async function startLocalServer({ port = Number(process.env.PORT || 3000), microphone = false } = {}) {
 const types = { html: 'text/html', css: 'text/css', js: 'text/javascript', mjs: 'text/javascript', wasm: 'application/wasm', task: 'application/octet-stream' };
 const routes = new Map([
   ['/', './public/index.html'], ['/style.css', './public/style.css'],
@@ -21,7 +21,7 @@ for (const file of await readdir(new URL('./node_modules/@mediapipe/tasks-vision
 const server = http.createServer(async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   res.setHeader('X-Content-Type-Options', 'nosniff');
-  res.setHeader('Permissions-Policy', 'microphone=(), camera=(self), display-capture=(self)');
+  res.setHeader('Permissions-Policy', 'microphone=' + (microphone ? '(self)' : '()') + ', camera=(self), display-capture=(self)');
   res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; connect-src 'self'; img-src 'self' data:; media-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; frame-ancestors 'none'");
   const json = (code, value) => { res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8' }); res.end(JSON.stringify(value)); };
   try {

@@ -1,5 +1,5 @@
 import { BufferTarget, EncodedAudioPacketSource, EncodedPacket, EncodedVideoPacketSource, Output, WebMOutputFormat } from '/vendor/mediabunny.mjs';
-import { AUDIO_RATE, captureAudio } from '/audio.js';
+import { AUDIO_RATE, audioDescription, captureAudio } from '/audio.js';
 
 const $ = id => document.getElementById(id);
 const BUFFER_LIMIT = 48 * 1024 * 1024;
@@ -19,7 +19,7 @@ export function setupClips() {
   function ui() {
     $('clip-start').disabled = starting;
     $('clip-start').textContent = stream ? 'Parar captura privada' : 'Iniciar captura privada';
-    for (const id of ['clip-size', 'clip-fps', 'clip-duration', 'clip-audio']) $(id).disabled = starting || !!stream;
+    for (const id of ['clip-size', 'clip-fps', 'clip-duration', 'clip-audio', 'clip-mic']) $(id).disabled = starting || !!stream;
     const ready = !starting && (!!pendingClip || packets.length >= 2);
     $('clip-save').disabled = !cloud || !ready || saving;
     $('clip-local').disabled = !ready || saving;
@@ -61,10 +61,10 @@ export function setupClips() {
     // A new key frame supplies its own decoder configuration.
     if (packets.length === 1 || packets.length === 2) ui();
   }
-  async function startAudio(captured, base) {
-    if (!captured.getAudioTracks().length || !globalThis.AudioEncoder) return false;
+  async function startAudio(captured, base, microphone) {
+    if (!globalThis.AudioEncoder) return null;
     const config = { codec: 'opus', sampleRate: AUDIO_RATE, numberOfChannels: 1, bitrate: 96_000 };
-    if (!(await AudioEncoder.isConfigSupported(config)).supported || stream !== captured) return false;
+    if (!(await AudioEncoder.isConfigSupported(config)).supported || stream !== captured) return null;
     let timestamp;
     const codec = new AudioEncoder({
       output(chunk, metadata) {
@@ -76,7 +76,7 @@ export function setupClips() {
     });
     codec.configure(config);
     audioEncoder = codec;
-    const dispose = await captureAudio(captured, samples => {
+    const audio = await captureAudio(captured, samples => {
       if (stream !== captured || codec.state !== 'configured') return;
       const duration = samples.length * 1_000_000 / AUDIO_RATE;
       timestamp ??= Math.max(0, (performance.now() - base) * 1000 - duration);
@@ -86,10 +86,10 @@ export function setupClips() {
       const data = new AudioData({ format: 'f32-planar', sampleRate: AUDIO_RATE, numberOfFrames: samples.length,
         numberOfChannels: 1, timestamp: start, data: samples });
       try { codec.encode(data); } finally { data.close(); }
-    });
-    if (stream !== captured) { dispose?.(); return false; }
-    stopAudio = dispose;
-    return !!dispose;
+    }, { microphone, isActive: () => stream === captured });
+    if (stream !== captured) { audio?.stop?.(); return null; }
+    stopAudio = audio?.stop;
+    return audio;
   }
   async function start() {
     if (stream) { stop(); clipStatus('Captura privada encerrada.'); return; }
@@ -102,6 +102,7 @@ export function setupClips() {
       windowSeconds = Number($('clip-duration').value);
       if (!Number.isInteger(windowSeconds) || windowSeconds < 5 || windowSeconds > 180) throw new Error('Escolha uma duração de 5 a 180 segundos.');
       const withAudio = $('clip-audio').checked;
+      const withMicrophone = $('clip-mic').checked;
       $('clip-audio-status').textContent = '';
       stream = await navigator.mediaDevices.getDisplayMedia({
         video: { frameRate: { ideal: fps, max: fps } }, audio: withAudio ? { restrictOwnAudio: true } : false,
@@ -147,10 +148,11 @@ export function setupClips() {
       }, Math.floor(500 / fps));
       desktop.clipState(true);
       clipStatus(`Captura privada ativa · até ${windowSeconds}s · ${width}×${height} · alvo de ${fps} FPS`);
-      if (withAudio) {
+      if (withAudio || withMicrophone) {
         const captured = stream;
-        const started = await startAudio(captured, base).catch(() => false);
-        if (stream === captured) $('clip-audio-status').textContent = started ? 'Gravando o som do Windows.' : 'O áudio do Windows ficou indisponível. O clipe continuará com vídeo.';
+        const audio = await startAudio(captured, base, withMicrophone).catch(() => null);
+        if (stream === captured) $('clip-audio-status').textContent = audio ?
+          audioDescription(audio, withAudio) : 'O áudio não pôde ser iniciado. A captura de vídeo continua.';
       }
     } catch (error) {
       stop();

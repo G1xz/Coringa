@@ -49,6 +49,16 @@ try {
     };
     const original = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
     window.testStreams = [];
+    window.testMicrophones = [];
+    function audioTone(frequency) {
+      const context = new AudioContext();
+      const tone = context.createOscillator();
+      const destination = context.createMediaStreamDestination();
+      tone.frequency.value = frequency;
+      tone.connect(destination);
+      tone.start();
+      return { context, track: destination.stream.getAudioTracks()[0] };
+    }
     navigator.mediaDevices.getDisplayMedia = async options => {
       const canvas = document.createElement('canvas');
       canvas.width = 640; canvas.height = 360;
@@ -57,15 +67,10 @@ try {
       const fps = options.video?.frameRate?.ideal || 12;
       const stream = canvas.captureStream(fps);
       if (options.audio) {
-        const audio = new AudioContext();
-        const tone = audio.createOscillator();
-        const output = audio.createMediaStreamDestination();
-        tone.frequency.value = 440;
-        tone.connect(output);
-        tone.start();
-        stream.addTrack(output.stream.getAudioTracks()[0]);
+        const { context, track } = audioTone(440);
+        stream.addTrack(track);
         const tracks = window.testAudioTracks ??= [];
-        tracks.push({ audio, tone, video: stream.getVideoTracks()[0] });
+        tracks.push({ audio: context, video: stream.getVideoTracks()[0] });
       }
       const drawing = setInterval(() => {
         if (stream.getVideoTracks()[0].readyState === 'ended') {
@@ -81,7 +86,20 @@ try {
       return stream;
     };
     navigator.mediaDevices.getUserMedia = async constraints => {
-      if (constraints.audio !== false) throw new Error('Captura de áudio proibida');
+      if (constraints.audio && constraints.video === false) {
+        const fake = await original(constraints);
+        if (!fake.getAudioTracks().length) throw new Error('O Electron não liberou o microfone.');
+        fake.getTracks().forEach(track => track.stop());
+        const { context, track } = audioTone(880);
+        window.testMicrophones.push(track);
+        const cleanup = setInterval(() => {
+          if (track.readyState !== 'ended') return;
+          clearInterval(cleanup);
+          context.close();
+        }, 100);
+        return new MediaStream([track]);
+      }
+      if (constraints.audio !== false) throw new Error('O risômetro pediu áudio.');
       const stream = await original(constraints); window.testStreams.push(stream); return stream;
     };
   });
@@ -92,12 +110,14 @@ try {
   console.log('OK: modelo real e câmera sintética no Electron.');
   await page.locator('.nav-clips').click();
   assert.equal(new URL(page.url()).hash, '#clipes');
+  assert.equal(await page.locator('#clip-mic').isChecked(), false);
+  await page.locator('#clip-mic').check();
   await page.locator('#clip-fps').selectOption('60');
   await page.locator('#clip-duration').fill('5');
   await page.locator('#clip-start').click();
   await page.waitForFunction(() => document.querySelector('#clip-status').textContent.includes('alvo de 60 FPS'));
   assert.match(await page.locator('#clip-status').textContent(), /até 5s/);
-  await page.waitForFunction(() => document.querySelector('#clip-audio-status').textContent.includes('Gravando'));
+  await page.waitForFunction(() => document.querySelector('#clip-audio-status').textContent.includes('som do Windows + microfone'));
   await page.waitForFunction(() => !document.querySelector('#clip-local').disabled);
   const captureTime = await page.locator('#clip-preview').evaluate(video => video.currentTime);
   await page.locator('.nav-rooms').click();
@@ -119,12 +139,22 @@ try {
     const context = new AudioContext();
     try {
       const audio = await context.decodeAudioData(bytes.buffer);
-      return audio.getChannelData(0).some(value => Math.abs(value) > .1);
+      const samples = audio.getChannelData(0).subarray(Math.round(.6 * audio.sampleRate), Math.round(.8 * audio.sampleRate));
+      return [440, 880].every(frequency => {
+        let real = 0, imaginary = 0;
+        for (const [index, sample] of samples.entries()) {
+          const angle = 2 * Math.PI * frequency * index / audio.sampleRate;
+          real += sample * Math.cos(angle);
+          imaginary += sample * Math.sin(angle);
+        }
+        return Math.hypot(real, imaginary) / samples.length > .08;
+      });
     } finally { await context.close(); }
-  }, clip.toString('base64')), 'O WebM precisa conter o tom de teste.');
+  }, clip.toString('base64')), 'O WebM precisa conter os tons do sistema e do microfone.');
   await page.getByRole('button', { name: 'Fechar vídeo' }).click();
   await page.locator('#clip-start').click();
   assert.equal(await page.evaluate(() => window.testScreen.getVideoTracks()[0].readyState), 'ended');
+  assert.equal(await page.evaluate(() => window.testMicrophones.every(track => track.readyState === 'ended')), true);
   console.log('OK: captura privada com opção 60 FPS, exportação e reprodução de WebM.');
   await page.route('**/vision.js', route => route.fulfill({ contentType: 'text/javascript', body: visionFixture({ repeat: true, sustained: true }) }));
   await page.reload(); await page.locator('.nav-counter').click();
@@ -160,15 +190,20 @@ try {
   const sampleImage = await page.evaluate(() => { const canvas = document.createElement('canvas'); canvas.width = 320; canvas.height = 240; canvas.getContext('2d').drawImage(document.querySelector('#camera'), 0, 0, 320, 240); return canvas.toDataURL('image/jpeg', .4); });
   await peer.camera(sampleImage);
   await page.waitForFunction(() => [...document.querySelectorAll('#camera-grid img')].filter(img => !img.hidden && img.naturalWidth > 0).length === 2);
+  assert.equal(await page.locator('#send-screen-mic').isChecked(), false);
+  await page.locator('#send-screen-audio').uncheck();
+  await page.locator('#send-screen-mic').check();
   await page.locator('#share-screen').click();
+  await page.waitForFunction(() => document.querySelector('#screen-audio-status').textContent === 'Áudio ativo: microfone.');
   await page.waitForFunction(() => document.querySelector('#screen-grid img')?.naturalWidth === 640);
   await page.waitForTimeout(1200);
   assert.ok(mediaFrames.some(frame => frame.kind === 'screen' && frame.image));
-  assert.ok(mediaFrames.some(frame => frame.kind === 'screen-audio' && frame.samples !== 'A'.repeat(2560)), 'O outro membro precisa receber áudio não silencioso.');
+  assert.ok(mediaFrames.some(frame => frame.kind === 'screen-audio' && frame.samples !== 'A'.repeat(2560)), 'O outro membro precisa receber o áudio do microfone.');
   assert.ok(mediaFrames.filter(frame => frame.kind === 'camera' && frame.image).length >= 5);
   await page.locator('#share-screen').click();
   await page.waitForFunction(() => document.querySelector('#screen-grid').hidden);
   assert.equal(await page.evaluate(() => window.testScreen.getVideoTracks()[0].readyState), 'ended');
+  assert.equal(await page.evaluate(() => window.testMicrophones.every(track => track.readyState === 'ended')), true);
   await page.waitForTimeout(350);
   assert.equal(mediaFrames.filter(frame => frame.kind === 'screen').at(-1)?.image, null);
   await peer.sendMedia('screen', sampleImage);

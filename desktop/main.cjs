@@ -48,7 +48,7 @@ else {
       }).catch(() => {});
     } });
     const teamSessionFile = path.join(app.getPath('userData'), 'team-session.bin');
-    service = await startLocalServer({ port: testing ? 0 : 39177 }); origin = service.url;
+    service = await startLocalServer({ port: testing ? 0 : 39177, microphone: true }); origin = service.url;
     window = new BrowserWindow({ width: 1160, height: 960, minWidth: 410, minHeight: 650, title: 'Coringa', backgroundColor: '#121319', icon: path.join(__dirname, 'icon.png'),
       webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: false },
     });
@@ -56,10 +56,12 @@ else {
     const isOwnOrigin = value => { try { return new URL(value).origin === origin; } catch { return false; } };
     window.webContents.session.setPermissionCheckHandler((webContents, permission, requestingOrigin, details) =>
       webContents === window.webContents && isOwnOrigin(requestingOrigin) &&
-      (permission === 'display-capture' || permission === 'media' && details.mediaType === 'video'));
+      (permission === 'display-capture' || permission === 'media' && details.isMainFrame !== false &&
+        ['video', 'audio'].includes(details.mediaType)));
     window.webContents.session.setPermissionRequestHandler((webContents, permission, callback, details) => {
       callback(webContents === window.webContents && isOwnOrigin(details.requestingUrl) &&
-        (permission === 'display-capture' || permission === 'media' && details.mediaTypes?.length > 0 && details.mediaTypes.every(type => type === 'video')));
+        (permission === 'display-capture' || permission === 'media' && details.isMainFrame !== false &&
+          details.mediaTypes?.length === 1 && ['video', 'audio'].includes(details.mediaTypes[0])));
     });
     window.webContents.session.setDisplayMediaRequestHandler(async (request, callback) => {
       if (request.frame !== window.webContents.mainFrame || !isOwnOrigin(request.securityOrigin) ||

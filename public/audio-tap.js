@@ -3,10 +3,15 @@ class ScreenAudioTap extends AudioWorkletProcessor {
   offset = 0;
 
   process(inputs) {
-    const channels = inputs[0];
-    if (!channels.length) return true;
-    for (let index = 0; index < channels[0].length; index++) {
-      this.block[this.offset++] = channels.length > 1 ? (channels[0][index] + channels[1][index]) * .5 : channels[0][index];
+    const quantum = inputs.find(channels => channels.length)?.[0].length;
+    if (!quantum) return true;
+    for (let index = 0; index < quantum; index++) {
+      let sample = 0;
+      for (const channels of inputs) {
+        if (!channels.length) continue;
+        sample += channels.length > 1 ? (channels[0][index] + channels[1][index]) * .5 : channels[0][index];
+      }
+      this.block[this.offset++] = Math.max(-1, Math.min(1, sample / inputs.length));
       if (this.offset === this.block.length) {
         this.port.postMessage(this.block, [this.block.buffer]);
         this.block = new Float32Array(960);

@@ -1,5 +1,5 @@
 import { createInvite, parseInvite } from '/invite.mjs';
-import { captureAudio, packAudio, screenAudioPlayer } from '/audio.js';
+import { audioDescription, captureAudio, packAudio, screenAudioPlayer } from '/audio.js';
 const $ = id => document.getElementById(id);
 export function setupRoom({ getName, prepareName, isRunning, getCamera }) {
   const bridge = window.coringaDesktop;
@@ -51,6 +51,7 @@ export function setupRoom({ getName, prepareName, isRunning, getCamera }) {
     $('share-screen').textContent = screenStream ? 'Parar de compartilhar tela' : 'Compartilhar tela';
     $('screen-audio-options').hidden = !connected || !screenAudio;
     $('send-screen-audio').disabled = choosingScreen || !!screenStream;
+    $('send-screen-mic').disabled = choosingScreen || !!screenStream;
   };
   function renderScoreboard(snapshot) {
     const nextRound = snapshot.round ?? 0;
@@ -376,6 +377,7 @@ export function setupRoom({ getName, prepareName, isRunning, getCamera }) {
     lock();
     try {
       const withAudio = screenAudio && $('send-screen-audio').checked;
+      const withMicrophone = screenAudio && $('send-screen-mic').checked;
       const stream = await navigator.mediaDevices.getDisplayMedia({
         video: { frameRate: 12 }, audio: withAudio ? { restrictOwnAudio: true } : false,
       });
@@ -387,18 +389,18 @@ export function setupRoom({ getName, prepareName, isRunning, getCamera }) {
       screenVideo.srcObject = stream;
       stream.getVideoTracks()[0].addEventListener('ended', stopScreen, { once: true });
       await screenVideo.play();
-      if (withAudio && screenStream === stream) {
+      if ((withAudio || withMicrophone) && screenStream === stream) {
         try {
           let pending = false;
-          const dispose = await captureAudio(stream, samples => {
+          const audio = await captureAudio(stream, samples => {
             if (pending || screenStream !== stream) return;
             pending = true;
             bridge.sendMedia('screen-audio', packAudio(samples)).catch(() => {}).finally(() => { pending = false; });
-          });
-          if (screenStream !== stream) dispose?.();
+          }, { microphone: withMicrophone, isActive: () => screenStream === stream });
+          if (screenStream !== stream) audio?.stop?.();
           else {
-            stopScreenAudio = dispose;
-            $('screen-audio-status').textContent = dispose ? 'Enviando o som do Windows.' : 'O Windows não forneceu áudio nesta captura.';
+            stopScreenAudio = audio?.stop;
+            $('screen-audio-status').textContent = audioDescription(audio, withAudio);
           }
         } catch {
           if (screenStream === stream) $('screen-audio-status').textContent = 'A tela está ao vivo. O áudio não pôde ser iniciado.';

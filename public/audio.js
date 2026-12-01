@@ -1,27 +1,55 @@
 export const AUDIO_RATE = 48_000;
 export const AUDIO_BLOCK = 960;
 
-export async function captureAudio(stream, onSamples) {
-  const track = stream.getAudioTracks()[0];
-  if (!track) return null;
-  const context = new AudioContext({ sampleRate: AUDIO_RATE });
-  try {
-    await context.audioWorklet.addModule('/audio-tap.js');
-    const source = context.createMediaStreamSource(new MediaStream([track]));
-    const tap = new AudioWorkletNode(context, 'coringa-screen-audio', { numberOfOutputs: 0 });
-    tap.port.onmessage = event => onSamples(event.data);
-    source.connect(tap);
-    await context.resume();
-    return () => {
+export async function captureAudio(stream, onSamples, { microphone = false, isActive = () => true } = {}) {
+  const systemTrack = stream.getAudioTracks()[0];
+  let mic, micUnavailable = false, context, tap;
+  const sources = [];
+  function stop() {
+    if (tap) {
       tap.port.onmessage = null;
       tap.port.close();
-      source.disconnect();
-      context.close().catch(() => {});
-    };
+    }
+    for (const source of sources) source.disconnect();
+    mic?.getTracks().forEach(track => track.stop());
+    context?.close().catch(() => {});
+  }
+  try {
+    if (microphone && isActive()) {
+      try {
+        mic = await navigator.mediaDevices.getUserMedia({
+          video: false, audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+        });
+      } catch { micUnavailable = true; }
+    }
+    if (!isActive()) { stop(); return null; }
+    const micTrack = mic?.getAudioTracks()[0];
+    const tracks = [systemTrack, micTrack].filter(Boolean);
+    if (!tracks.length) { stop(); return { micUnavailable: microphone }; }
+    context = new AudioContext({ sampleRate: AUDIO_RATE });
+    await context.audioWorklet.addModule('/audio-tap.js');
+    if (!isActive()) { stop(); return null; }
+    tap = new AudioWorkletNode(context, 'coringa-screen-audio', { numberOfInputs: tracks.length, numberOfOutputs: 0 });
+    tap.port.onmessage = event => { if (isActive()) onSamples(event.data); };
+    for (const [index, track] of tracks.entries()) {
+      const source = context.createMediaStreamSource(new MediaStream([track]));
+      sources.push(source);
+      source.connect(tap, 0, index);
+    }
+    await context.resume();
+    if (!isActive()) { stop(); return null; }
+    return { stop, system: !!systemTrack, microphone: !!micTrack, micUnavailable: micUnavailable || microphone && !micTrack };
   } catch (error) {
-    context.close().catch(() => {});
+    stop();
     throw error;
   }
+}
+
+export function audioDescription(audio, wantsSystem) {
+  const active = [audio?.system && 'som do Windows', audio?.microphone && 'microfone'].filter(Boolean);
+  const unavailable = [wantsSystem && !audio?.system && 'Som do Windows indisponível.',
+    audio?.micUnavailable && 'Microfone indisponível. Confira o dispositivo e a permissão no Windows.'].filter(Boolean);
+  return [active.length ? 'Áudio ativo: ' + active.join(' + ') + '.' : '', ...unavailable].filter(Boolean).join(' ');
 }
 
 export function packAudio(samples) {

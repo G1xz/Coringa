@@ -72,6 +72,7 @@
         <p id="camera-message" class="settings-note" role="status">Entre em um canal para ver as câmeras dos participantes.</p>
         <div id="screen-audio-options" class="coringa-form" hidden>
           <label class="check-option" title="Inclui o som de outros aplicativos abertos no Windows."><input id="send-screen-audio" type="checkbox" checked> Compartilhar som do Windows</label>
+          <label class="check-option"><input id="send-screen-mic" type="checkbox"> Compartilhar meu microfone</label>
           <label class="check-option"><input id="hear-screen-audio" type="checkbox" checked> Ouvir telas compartilhadas</label>
         </div>
         <p id="screen-audio-status" class="settings-note" role="status"></p>
@@ -126,6 +127,7 @@
           <label>Quadros por segundo <select id="clip-fps"><option value="30">30 FPS</option><option value="60">60 FPS</option></select></label>
           <label>Duração (segundos) <input id="clip-duration" type="number" min="5" max="180" step="1" value="30"></label>
           <label class="check-option" title="Inclui o som de outros aplicativos abertos no Windows."><input id="clip-audio" type="checkbox" checked> Gravar som do Windows</label>
+          <label class="check-option"><input id="clip-mic" type="checkbox"> Gravar meu microfone</label>
           <button id="clip-start" class="icon-button" disabled>Iniciar captura privada</button>
           <button id="clip-save" class="icon-button" disabled>Clipar no Drive</button>
           <button id="clip-local" class="text-button" disabled>Salvar no PC</button>
@@ -158,6 +160,6 @@
       </section>
       </div>
     </main>
-    <footer><span>Coringa 0.14.0</span><p id="update-status" role="status"></p></footer>
+    <footer><span>Coringa 0.14.1</span><p id="update-status" role="status"></p></footer>
   </div>
 </body></html>
